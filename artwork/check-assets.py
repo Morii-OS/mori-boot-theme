@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Checks the Mori Bloom assets without booting anything.
 
-Three things can rot here without anyone noticing: a rendered bitmap can be
+Four things can rot here without anyone noticing: a rendered bitmap can be
 committed at the wrong size, a theme file can name an image that is not in the
-package, and the colours can drift away from the palette in docs/IDENTITY.md.
+package, the colours can drift away from the palette in docs/IDENTITY.md, and a
+bitmap can sit in a theme directory that the specification has never heard of.
 None of that needs a display - Plymouth needs a kernel-owned virtual terminal,
 which a container does not have, so what CI can say has to be said from the
 files themselves.
@@ -86,6 +87,22 @@ def check_sizes():
             fail(f"{relative}: empty file")
 
 
+def check_strays():
+    """No bitmap may sit in a theme directory unaccounted for.
+
+    Sizes and references are both checked against SIZES, so a leftover PNG that
+    nothing names - a rename half done, a file from the reference theme - would
+    pass every other check here while still being installed by the package and
+    counted in its size.
+    """
+    for directory in (PLY, GRUB):
+        where = os.path.relpath(directory, ROOT)
+        for entry in sorted(os.listdir(directory)):
+            if entry.lower().endswith(".png") and f"{where}/{entry}" not in SIZES:
+                fail(f"{where}/{entry}: no size in SIZES, so the specification "
+                     "does not know about this bitmap - add it or delete it")
+
+
 def check_plymouth_references():
     """Every image the theme names must be in the theme directory.
 
@@ -165,6 +182,7 @@ if __name__ == "__main__":
         print("Run this from a checkout of the repository root.", file=sys.stderr)
         sys.exit(2)
     check_sizes()
+    check_strays()
     check_plymouth_references()
     check_grub_references()
     check_palette()

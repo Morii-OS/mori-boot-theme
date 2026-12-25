@@ -84,15 +84,28 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "svg")
 os.makedirs(OUT, exist_ok=True)
 
-open(os.path.join(OUT, "mori-bloom.svg"), "w").write(
-    svg(bloom("url(#bloom)", center=CREAM), defs=FULL_DEFS))
+WRITTEN = []
+
+
+def write(name, text):
+    """Writes one master and records that this run wrote it.
+
+    The report at the end lists what was written, not what the directory happens
+    to contain. artwork/ci-masters.sh compares the two, and a leftover file must
+    not be reported as a generated master.
+    """
+    with open(os.path.join(OUT, name), "w") as handle:
+        handle.write(text)
+    WRITTEN.append(name)
+
+
+write("mori-bloom.svg",
+      svg(bloom("url(#bloom)", center=CREAM), defs=FULL_DEFS))
 
 # Monochrome marks. Light backgrounds take the dark flower, dark backgrounds a
 # white one; both drop the centre dot so they stay legible at 16 px in a menu bar.
-open(os.path.join(OUT, "mori-bloom-symbolic-light.svg"), "w").write(
-    svg(bloom(INK)))
-open(os.path.join(OUT, "mori-bloom-symbolic-dark.svg"), "w").write(
-    svg(bloom("#FFFFFF")))
+write("mori-bloom-symbolic-light.svg", svg(bloom(INK)))
+write("mori-bloom-symbolic-dark.svg", svg(bloom("#FFFFFF")))
 
 # A horizontal lockup for the organisation avatar and document front pages.
 LOCK_W, LOCK_H = 1600, 480
@@ -106,9 +119,9 @@ wordmark = (
     f'font-family="Inter, Cantarell, Noto Sans, sans-serif" font-size="168" '
     f'font-weight="600" letter-spacing="8" fill="{INK}">Mori OS</text>'
 )
-open(os.path.join(OUT, "mori-bloom-lockup.svg"), "w").write(
-    svg(icon + "\n" + wordmark, width=LOCK_W, height=LOCK_H,
-        defs=FULL_DEFS, background=CREAM))
+write("mori-bloom-lockup.svg",
+      svg(icon + "\n" + wordmark, width=LOCK_W, height=LOCK_H,
+          defs=FULL_DEFS, background=CREAM))
 
-for name in sorted(os.listdir(OUT)):
+for name in sorted(WRITTEN):
     print(name, os.path.getsize(os.path.join(OUT, name)))
