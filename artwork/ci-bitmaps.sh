@@ -23,6 +23,9 @@ cp -a plymouth grub "$keep"/
 
 python3 artwork/render.py
 
+# Copies are file-for-file, never `cp -a "$keep"/. .`: copying a directory with
+# -a also stamps the source directory's ownership and mode onto the destination,
+# and the destination here is the checkout the runner itself has to walk through.
 same=0
 moved=0
 for dir in plymouth grub; do
@@ -41,7 +44,9 @@ if [ "$moved" -eq 0 ]; then
   echo "ok: $same bitmaps are byte-identical to a fresh render on this librsvg"
 fi
 
-cp -a "$keep"/. .
+while read -r file; do
+  cp -f "$keep/$file" "$file"
+done < <(cd "$keep" && find plymouth grub -type f)
 rm -rf "$keep"
 trap - EXIT
 
