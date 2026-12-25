@@ -44,6 +44,9 @@ jobs:
       - name: Check out the artwork
         uses: actions/checkout@v4
 
+      - name: The scripts run by path, and are executable
+        run: artwork/ci-modes.sh
+
       - name: Install what renders SVG
         run: artwork/ci-install.sh
 

@@ -42,18 +42,25 @@ $ python3 artwork/check-assets.py
 `check-plymouth-script.py` fails if the theme script calls a method Plymouth
 does not have or defines a function after the line that uses it, and
 `check-assets.py` fails if a committed bitmap is not the size `docs/IDENTITY.md`
-gives it, if the theme or `theme.txt` names an image that is not beside it, or if
-artwork uses a colour the specification does not list.
+gives it, if the theme or `theme.txt` names an image that is not beside it, if a
+bitmap sits in a theme directory that the specification does not list, or if
+artwork uses a colour the specification does not name.
 
 ## In CI
 
-`.github/workflows/build.yml` runs all four checks on every push, in a
+`.github/workflows/build.yml` runs every check above on every push, in a
 `debian:trixie` container, by calling the scripts above by path - the same
-commands, in the same order, as the list here. It compares the committed SVG
-masters byte for byte, because those are plain string formatting; it does **not**
-compare the PNGs byte for byte, because rsvg's output moves with the librsvg
-release and a check that fails on every Debian point update is a check someone
-deletes. The banner is regenerated twice and required to match itself.
+commands, in the same order, as the list here. A first step asserts that every
+script the workflow invokes that way is committed executable with an interpreter
+line, because a step that dies with exit 126 says nothing about the artwork.
+
+It compares the committed SVG masters byte for byte, because those are plain
+string formatting; it does **not** compare the PNGs byte for byte, because rsvg's
+output moves with the librsvg release and a check that fails on every Debian point
+update is a check someone deletes. The banner is regenerated twice and required to
+match itself. Neither comparison uses `git diff`: the container has no git when
+`actions/checkout` runs, so it delivers a tarball with no `.git`, and the checks
+compare the files themselves.
 
 A second job builds `mori-plymouth-theme` from `mori-packaging` and uploads the
 `.deb`. It is dispatch-only, with the packaging ref as an input, because the
