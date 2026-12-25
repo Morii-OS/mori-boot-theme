@@ -1,0 +1,5 @@
+# The PNGs are committed on purpose: a build must not need librsvg, and a
+# reviewer should see the artwork in the diff. The generated vector masters and
+# the scratch SVGs render.py writes are reproducible from the two scripts, so
+# they stay out of the tree unless they change deliberately.
+artwork/render/

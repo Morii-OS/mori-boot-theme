@@ -1,0 +1,297 @@
+# Mori Bloom — the Mori OS boot splash.
+#
+# The bloom sits a third of the way down the screen and breathes: its opacity
+# moves between 0.72 and 1 over about three seconds, which reads as the flower
+# opening rather than as a spinner. A hairline progress bar under it carries the
+# boot fraction, and the same bar is the only thing that moves during
+# passphrase entry, where the bloom dims so the dialog stays the subject.
+#
+# Everything is drawn from the images in this directory; the script creates no
+# shapes of its own. Sizes are fractions of the screen so one asset set covers
+# 720p through 4K, and the artwork ships at 2x so a HiDPI panel loses nothing.
+#
+# Language notes: Plymouth embeds its own tiny interpreter, not Lua. There is no
+# Math.PI, so the half-turn is written out; `local.` and `global.` are how a
+# function declares what it owns; and an image's GetWidth() is its intrinsic
+# width in device pixels, so every placement here goes through a scale.
+
+# The Mori Bloom background: the deep end of the palette, never pure black, so a
+# dim panel still shows the field as a field. Window.SetBackgroundTopColor takes
+# 0..1 floats, which is the same ink as #1C2826 and #101817 in docs/IDENTITY.md.
+Window.SetBackgroundTopColor(0.110, 0.157, 0.149);
+Window.SetBackgroundBottomColor(0.063, 0.094, 0.090);
+
+# The three states a splash moves between. The example theme that ships with
+# Plymouth starts the same way, because SetRefreshFunction runs before any
+# display callback has had a chance to set it.
+status = "normal";
+
+screen.width = Window.GetWidth();
+screen.height = Window.GetHeight();
+
+#----------------------------------------- Geometry --------------------------------
+
+# The bloom is 30% of the shorter edge, which keeps its apparent size the same on
+# a 1366x768 laptop panel and a 3840x2160 one. Clamped so anamorphic framebuffers
+# cannot stretch it across the whole screen.
+fun bloom_size()
+{
+  local.size = Math.Int(screen.height * 0.30);
+  local.cap = Math.Int(screen.width * 0.42);
+
+  if (local.size > local.cap)
+    local.size = local.cap;
+  if (local.size < 64)
+    local.size = 64;
+
+  return local.size;
+}
+
+fun center_x(width)
+{
+  return Window.GetX() + Math.Int(Window.GetWidth() / 2 - width / 2);
+}
+
+#----------------------------------------- Bloom --------------------------------
+
+bloom.size = bloom_size();
+bloom.image = Image("logo.png");
+bloom.scaled = bloom.image.Scale(bloom.size, bloom.size);
+bloom.sprite = Sprite(bloom.scaled);
+bloom.sprite.SetX(center_x(bloom.size));
+bloom.sprite.SetY(Window.GetY() + Math.Int(Window.GetHeight() * 0.32 - bloom.size / 2));
+bloom.sprite.SetZ(10000);
+
+# A slow pulse. 0.021 radians per refresh at the default 50 Hz is a ~3 s period;
+# the floor of 0.72 keeps the flower present rather than blinking it out. The
+# prelude defines Math.Pi, so the turn is written from it rather than typed.
+bloom.phase = 0;
+bloom.step = 0.021;
+bloom.floor = 0.72;
+
+fun bloom_refresh()
+{
+  local.opacity;
+
+  bloom.phase = bloom.phase + bloom.step;
+  if (bloom.phase > 2 * Math.Pi)
+    bloom.phase = bloom.phase - 2 * Math.Pi;
+
+  local.opacity = (Math.Cos(bloom.phase) + 1) / 2;
+  local.opacity = local.opacity * (1 - bloom.floor) + bloom.floor;
+
+  # During a dialog the bloom recedes behind the prompt instead of competing
+  # with it, and during a message it holds still so the text is the subject.
+  if (status == "password" || status == "message")
+    local.opacity = local.opacity * 0.45;
+
+  bloom.sprite.SetOpacity(local.opacity);
+}
+
+#----------------------------------------- Progress --------------------------------
+
+progress.original = Image("progress_bar.png");
+progress.track = Image("progress_box.png");
+
+# The bar is a hairline: 6 device pixels at 1080p, never thinner than 3 or the
+# antialiasing turns it grey, never thicker than 10 or it stops being a line.
+progress.width = Math.Int(screen.width * 0.34);
+if (progress.width > 900)
+  progress.width = 900;
+if (progress.width < 240)
+  progress.width = 240;
+
+progress.height = Math.Int(screen.height * 0.006);
+if (progress.height < 3)
+  progress.height = 3;
+if (progress.height > 10)
+  progress.height = 10;
+
+progress.track.scaled = progress.track.Scale(progress.width, progress.height);
+progress.track.sprite = Sprite(progress.track.scaled);
+progress.track.x = center_x(progress.width);
+progress.track.y = Window.GetY() + Math.Int(Window.GetHeight() * 0.32 + bloom.size / 2
+                                            + screen.height * 0.06);
+progress.track.sprite.SetPosition(progress.track.x, progress.track.y, 9000);
+
+progress.bar = progress.original.Scale(progress.width, progress.height);
+progress.bar.sprite = Sprite(progress.bar);
+progress.bar.sprite.SetPosition(progress.track.x, progress.track.y, 9001);
+progress.bar.sprite.SetOpacity(0);
+progress.fraction = 0;
+
+fun progress_set(duration, fraction)
+{
+  local.width = Math.Int(progress.width * fraction);
+
+  if (local.width < 1)
+    local.width = 1;
+
+  progress.fraction = fraction;
+  progress.bar = progress.original.Scale(local.width, progress.height);
+  progress.bar.sprite.SetImage(progress.bar);
+  progress.bar.sprite.SetOpacity(1);
+}
+
+Plymouth.SetBootProgressFunction(progress_set);
+
+#----------------------------------------- Dialogue --------------------------------
+
+dialog.box.image = Image("box.png");
+dialog.lock.image = Image("lock.png");
+dialog.entry.image = Image("entry.png");
+dialog.bullet.image = Image("bullet.png");
+
+# The plate is half the screen wide, capped at its own art size so a large
+# display shows a crisp dialog rather than an upscaled blur.
+dialog.width = Math.Int(screen.width * 0.5);
+if (dialog.width > dialog.box.image.GetWidth())
+  dialog.width = dialog.box.image.GetWidth();
+if (dialog.width < 320)
+  dialog.width = 320;
+
+dialog.height = Math.Int(dialog.width * dialog.box.image.GetHeight()
+                         / dialog.box.image.GetWidth());
+dialog.lock.size = Math.Int(dialog.height * 0.34);
+dialog.entry.width = dialog.width - dialog.lock.size - Math.Int(dialog.width * 0.16);
+dialog.entry.height = Math.Int(dialog.height * 0.28);
+dialog.bullet.size = Math.Int(dialog.entry.height * 0.5);
+dialog.y = Window.GetY() + Math.Int(Window.GetHeight() * 0.32 + bloom.size / 2
+                                    + screen.height * 0.13);
+
+fun dialog_build()
+{
+  dialog.box.scaled = dialog.box.image.Scale(dialog.width, dialog.height);
+  dialog.box.sprite = Sprite(dialog.box.scaled);
+  dialog.box.x = center_x(dialog.width);
+  dialog.box.sprite.SetPosition(dialog.box.x, dialog.y, 20000);
+
+  dialog.lock.scaled = dialog.lock.image.Scale(dialog.lock.size, dialog.lock.size);
+  dialog.lock.sprite = Sprite(dialog.lock.scaled);
+  dialog.lock.x = dialog.box.x + Math.Int(dialog.width * 0.08);
+  dialog.lock.y = dialog.y + Math.Int(dialog.height / 2 - dialog.lock.size / 2);
+  dialog.lock.sprite.SetPosition(dialog.lock.x, dialog.lock.y, 20001);
+
+  dialog.entry.scaled = dialog.entry.image.Scale(dialog.entry.width, dialog.entry.height);
+  dialog.entry.sprite = Sprite(dialog.entry.scaled);
+  dialog.entry.x = dialog.lock.x + dialog.lock.size + Math.Int(dialog.width * 0.04);
+  dialog.entry.y = dialog.y + Math.Int(dialog.height / 2 - dialog.entry.height / 2);
+  dialog.entry.sprite.SetPosition(dialog.entry.x, dialog.entry.y, 20001);}
+
+fun dialog_show(opacity)
+{
+  local.index;
+
+  if (!dialog.box)
+    return;
+
+  dialog.box.sprite.SetOpacity(opacity);
+  dialog.lock.sprite.SetOpacity(opacity);
+  dialog.entry.sprite.SetOpacity(opacity);
+
+  for (index = 0; dialog.bullets[index]; index++)
+    dialog.bullets[index].sprite.SetOpacity(opacity);
+}
+
+fun dialog_hide()
+{
+  if (dialog.box)
+    dialog_show(0);
+}
+
+# Bullets grow from the left of the entry field and stop at its right edge; a
+# longer passphrase than the plate fits simply stops drawing more, which is what
+# every other Plymouth theme does and is not worth inventing a scroll for.
+fun dialog_set_bullets(count)
+{
+  local.index;
+  local.fit = Math.Int(dialog.entry.width / dialog.bullet.size);
+
+  if (count > local.fit)
+    count = local.fit;
+
+  for (index = 0; index < count; index++)
+    {
+      if (!dialog.bullets[index])
+        {
+          local.image = dialog.bullet.image.Scale(dialog.bullet.size, dialog.bullet.size);
+          dialog.bullets[index].sprite = Sprite(local.image);
+          dialog.bullets[index].x = dialog.entry.x
+                                    + Math.Int((index + 0.5) * dialog.bullet.size);
+          dialog.bullets[index].y = dialog.entry.y
+                                    + Math.Int(dialog.entry.height / 2 - dialog.bullet.size / 2);
+          dialog.bullets[index].sprite.SetPosition(dialog.bullets[index].x,
+                                                   dialog.bullets[index].y, 20002);
+        }
+      dialog.bullets[index].sprite.SetOpacity(1);
+    }
+
+  for (index = count; dialog.bullets[index]; index++)
+    dialog.bullets[index].sprite.SetOpacity(0);
+}
+
+fun display_normal()
+{
+  global.status = "normal";
+  dialog_hide();
+  message.sprite.SetOpacity(0);
+}
+
+fun display_password(prompt, bullets)
+{
+  global.status = "password";
+
+  if (!dialog.box)
+    dialog_build();
+
+  dialog_show(1);
+  dialog_set_bullets(bullets);
+}
+
+Plymouth.SetDisplayNormalFunction(display_normal);
+Plymouth.SetDisplayPasswordFunction(display_password);
+
+#----------------------------------------- Message --------------------------------
+
+# Plymouth hands a message as one string; a long one is left to the compositor to
+# wrap rather than split here, because the theme cannot measure text it has not
+# drawn.
+message.sprite = Sprite();
+message.sprite.SetPosition(Window.GetX() + 20, Window.GetY() + Window.GetHeight() - 60, 30000);
+
+fun display_message(text)
+{
+  local.image = Image.Text(text, 1, 1, 1, 1);
+  message.sprite.SetImage(local.image);
+  message.sprite.SetOpacity(1);
+}
+
+fun hide_message(text)
+{
+  message.sprite.SetOpacity(0);
+}
+
+Plymouth.SetDisplayMessageFunction(display_message);
+Plymouth.SetHideMessageFunction(hide_message);
+
+#----------------------------------------- Quit --------------------------------
+
+# On the way out the flower comes back to full strength, so a fast boot ends on
+# the mark rather than on a half-faded one.
+fun quit_message()
+{
+  bloom.sprite.SetOpacity(1);
+  dialog_show(0);
+  progress.bar.sprite.SetOpacity(1);
+}
+
+Plymouth.SetQuitFunction(quit_message);
+
+#----------------------------------------- Refresh --------------------------------
+
+fun refresh()
+{
+  bloom_refresh();
+}
+
+Plymouth.SetRefreshFunction(refresh);

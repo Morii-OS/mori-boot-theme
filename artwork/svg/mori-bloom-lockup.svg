@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="480" viewBox="0 0 1600 480">
+  <defs>
+    <radialGradient id="bloom" cx="50%" cy="50%" r="50%">
+      <stop offset="0%"  stop-color="#2F5B58"/>
+      <stop offset="45%" stop-color="#4F8B86"/>
+      <stop offset="100%" stop-color="#9FB79A"/>
+    </radialGradient>
+  </defs>
+  <rect width="1600" height="480" fill="#FFF3E2"/>
+<g transform="translate(-16 0)"><g fill="url(#bloom)"><ellipse cx="256" cy="168" rx="62" ry="128" transform="rotate(0 256 256)"/><ellipse cx="256" cy="168" rx="62" ry="128" transform="rotate(90 256 256)"/><ellipse cx="256" cy="168" rx="62" ry="128" transform="rotate(180 256 256)"/><ellipse cx="256" cy="168" rx="62" ry="128" transform="rotate(270 256 256)"/></g><circle cx="256" cy="256" r="26" fill="#FFF3E2"/></g>
+<text x="540" y="292.0" font-family="Inter, Cantarell, Noto Sans, sans-serif" font-size="168" font-weight="600" letter-spacing="8" fill="#16211F">Mori OS</text>
+</svg>

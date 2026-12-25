@@ -1,0 +1,11 @@
+[Plymouth Theme]
+Name=Mori Bloom
+Name[de]=Mori Bloom
+Name[fr]=Mori Bloom
+Name[zh_CN]=Mori 花开
+Description=Mori OS boot splash: the Mori Bloom on a dark field
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/mori-bloom
+ScriptFile=/usr/share/plymouth/themes/mori-bloom/mori-bloom.script

@@ -1,0 +1,46 @@
+# Mori OS — the GRUB boot menu.
+#
+# No *-font key is set here. GRUB only honours a font name for a .pf2 that
+# grub-mkconfig loaded with `loadfont`, and this package ships no font, so a
+# font line would be a promise the theme cannot keep. The menu takes whatever
+# font the machine's GRUB already has.
+#
+# The palette is the one in docs/IDENTITY.md. GRUB wants #rrggbb, not the
+# 0x form Plymouth accepts.
+
+title-text = "Mori OS"
+title-color = "#FFF3E2"
+
+message-color = "#C9D6CB"
+message-bg-color = "#16211F"
+
+terminal-box = "none"
+
+desktop-image = "background.png"
+desktop-color = "#101817"
+background_color = "#101817"
+
+left-margin = 120
+right-margin = 120
+top-bottom = 120
+
+text-color = "#E8EFE7"
+text-entry-color = "#C9D6CB"
+item-color = "#C9D6CB"
+item-pending-color = "#FFF3E2"
+
+[boot_menu]
+left = 120
+top = 220
+width = 1200
+height = 480
+item_style = "frame"
+item-icon-space = 12
+item-icon = "booticon.png"
+item-color = "#C9D6CB"
+item-highlight-color = "#FFF3E2"
+item-highlight-image = "selection.png"
+item-selected-color = "#FFF3E2"
+item-vertical-space = 8
+item-bottom-margin = 24
+frame = "frame.png"
