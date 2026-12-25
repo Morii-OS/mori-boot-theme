@@ -105,7 +105,7 @@ Every place the identity appears, what it needs, and where that file goes.
 | 8 | Application icons | per-app mark on the rounded-square bloom plate | 16–1024 px, 48 grid | SVG + PNG | mori-icon-theme | not started |
 | 9 | System icon / About | `mori-bloom.svg` | 256 px | PNG | mori-settings | blocked on the merge of its branding PR |
 | 10 | Wallpapers | bloom on `#FFF3E2` / `#CFC7E6` / `#101817` fields | 3840 × 2400 | PNG | mori-wallpapers | not started; upstream's are third-party photographs |
-| 11 | Fastfetch logo | `mori-bloom-symbolic-dark` as ASCII-art substitute | 12 lines | text | mori-packaging `iso/config/includes.chroot` | not started |
+| 11 | Fastfetch logo | `artwork/fastfetch-logo.py`, committed into the ISO as `usr/share/mori/fastfetch/logo.txt` | 16 lines × 32 columns | text | mori-packaging `iso/config/includes.chroot` | **done** |
 | 12 | Installer | `mori-bloom.svg` | 256 px | PNG | mori-installer | not started |
 | 13 | Documentation | `mori-bloom-lockup.svg` | header height 48 px | SVG | mori-os `docs/` | **available now** |
 | 14 | Release artwork | lockup on cream | 1600 × 480 | SVG + PNG | mori-os | **available now** |
@@ -118,6 +118,14 @@ Every place the identity appears, what it needs, and where that file goes.
   in `plymouth-set-default-theme --list`, so it is user-visible and says Mori.
 - GRUB theme directory: `mori`. Reached by `GRUB_THEME` in
   `/etc/default/grub.d/mori-boot-theme.cfg`.
+- Terminal banner: `artwork/fastfetch-logo.py` renders the bloom onto a terminal
+  grid (twice as many columns as rows, because a cell is about twice as tall as
+  it is wide) and the result is committed in mori-packaging's ISO includes as
+  `/usr/share/mori/fastfetch/logo.txt`. Its colour indices are assigned by
+  radius, the same bands as the gradient in the vector masters, and the RGB
+  values they resolve to live in the ISO's `config.jsonc` rather than in the
+  artwork, so a theme can recolour the banner without redrawing it. At fourteen
+  rows or fewer a filled bloom reads as a cross, so the mark is line art.
 - Package: `mori-plymouth-theme`. It `Provides: cutefish-plymouth-theme` so an
   installed system that still names the old package resolves to this one.
 - Raster files inside a theme keep the names Plymouth's script API expects by
