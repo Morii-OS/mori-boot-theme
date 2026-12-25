@@ -1,0 +1,117 @@
+name: Mori Bloom artwork
+
+# What this repository holds is source: SVG masters, a renderer, a Plymouth
+# script and a GRUB theme, plus the bitmaps rendered from them. A theme cannot
+# be loaded here - Plymouth needs a virtual terminal the kernel owns, which a
+# container has never had - so this workflow does not pretend to show the
+# splash. What it can prove, and proves every push, is that the committed
+# artwork is the artwork these files generate, at the sizes the specification
+# gives, with nothing dangling and no colour that docs/IDENTITY.md does not
+# allow.
+#
+# Scripts run by path, never inlined into the step, so the same commands work
+# locally and in CI.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      packaging-ref:
+        description: mori-packaging ref holding the mori-plymouth-theme packaging
+        type: string
+        default: mori/boot-splash
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bloom-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  artwork:
+    name: masters, bitmaps, theme
+    runs-on: ubuntu-24.04
+    container:
+      image: debian:trixie
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Check out the artwork
+        uses: actions/checkout@v4
+
+      - name: Install what renders SVG
+        run: artwork/ci-install.sh
+
+      - name: The vector masters regenerate identically
+        run: artwork/ci-masters.sh
+
+      - name: The bitmaps render, and are the size the specification gives
+        run: artwork/ci-bitmaps.sh
+
+      - name: The Plymouth script is valid for pjsm
+        run: artwork/check-plymouth-script.py
+
+      - name: Theme references and palette resolve
+        run: artwork/check-assets.py
+
+      - name: The terminal banner renders from the same geometry
+        run: artwork/ci-banner.sh
+
+  package:
+    # Only on an explicit dispatch, and only because the packaging for this
+    # theme is not on mori-packaging's main yet: it is in
+    # https://github.com/Morii-OS/mori-packaging/pull/3, and the default ref
+    # below is that PR's branch. Point the input at main once it merges.
+    #
+    # A push-triggered job here would be red on every commit for a reason that
+    # has nothing to do with this repository, which is how a CI check stops
+    # being believed.
+    name: builds as a Debian package
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    container:
+      image: debian:trixie
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Check out the packaging
+        uses: actions/checkout@v4
+        with:
+          repository: Morii-OS/mori-packaging
+          ref: ${{ inputs.packaging-ref }}
+          path: mori-packaging
+
+      # debian/build.sh resolves a project's sources as a sibling of the
+      # packaging checkout - SOURCES is the parent directory - so the theme has
+      # to be checked out next to it, not inside it.
+      - name: Check out this repository beside it
+        uses: actions/checkout@v4
+        with:
+          path: mori-boot-theme
+
+      - name: Install the packaging toolchain
+        run: mori-boot-theme/artwork/ci-package-deps.sh
+
+      - name: Build the theme package
+        run: mori-packaging/debian/build.sh plymouth-theme
+
+      - name: Show what was built
+        run: |
+          dpkg-deb -I mori-packaging/out/debian/mori-plymouth-theme_*.deb
+          dpkg-deb -c mori-packaging/out/debian/mori-plymouth-theme_*.deb \
+            | grep -E "share/(plymouth/themes/mori-bloom|grub/themes/mori)/"
+
+      - name: Upload the package
+        uses: actions/upload-artifact@v4
+        with:
+          name: mori-plymouth-theme
+          path: mori-packaging/out/debian/mori-plymouth-theme_*.deb
+          if-no-files-found: error
+          retention-days: 7

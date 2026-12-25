@@ -19,7 +19,9 @@ analysis. Every image in `plymouth/` and `grub/` is generated from
 |---|---|
 | `artwork/generate-svg.py` | the vector masters, from the palette in `docs/IDENTITY.md` |
 | `artwork/render.py` | the PNGs Plymouth and GRUB load |
+| `artwork/fastfetch-logo.py` | the terminal banner shipped in the ISO |
 | `artwork/check-plymouth-script.py` | a static check of the theme script |
+| `artwork/check-assets.py` | sizes, references and palette of everything committed |
 | `plymouth/mori-bloom/` | `/usr/share/plymouth/themes/mori-bloom` |
 | `grub/themes/mori/` | `/usr/share/grub/themes/mori` |
 
@@ -33,11 +35,31 @@ $ apt-get install librsvg2-bin imagemagick        # or rpm -y install librsvg2-t
 $ python3 artwork/generate-svg.py
 $ python3 artwork/render.py
 $ python3 artwork/check-plymouth-script.py plymouth/mori-bloom/mori-bloom.script
+$ python3 artwork/check-assets.py
 ```
 
-`generate-svg.py` asserts that no petal is clipped by the canvas, and
+`generate-svg.py` asserts that no petal is clipped by the canvas,
 `check-plymouth-script.py` fails if the theme script calls a method Plymouth
-does not have or names an image that is not beside it.
+does not have or defines a function after the line that uses it, and
+`check-assets.py` fails if a committed bitmap is not the size `docs/IDENTITY.md`
+gives it, if the theme or `theme.txt` names an image that is not beside it, or if
+artwork uses a colour the specification does not list.
+
+## In CI
+
+`.github/workflows/build.yml` runs all four checks on every push, in a
+`debian:trixie` container, by calling the scripts above by path - the same
+commands, in the same order, as the list here. It compares the committed SVG
+masters byte for byte, because those are plain string formatting; it does **not**
+compare the PNGs byte for byte, because rsvg's output moves with the librsvg
+release and a check that fails on every Debian point update is a check someone
+deletes. The banner is regenerated twice and required to match itself.
+
+A second job builds `mori-plymouth-theme` from `mori-packaging` and uploads the
+`.deb`. It is dispatch-only, with the packaging ref as an input, because the
+packaging for this theme is still in
+[mori-packaging#3](https://github.com/Morii-OS/mori-packaging/pull/3): on every
+push it would be red for a reason that has nothing to do with this repository.
 
 ## Packaging
 
