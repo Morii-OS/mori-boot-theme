@@ -96,3 +96,9 @@ The real test is a boot, and a boot is a physical-machine or VM check.
 GPL-3.0-or-later, see `LICENSE`. The Mori Bloom artwork in this repository is
 original to Mori OS and was drawn from the written description of the symbol in
 `mori-os/PROJECT_VISION.md`; it is not derived from any third-party image.
+
+## Status and contributing
+
+**Status.** Mori CI checks on every push that the committed bitmaps are what these source files render, at the sizes the specification gives. Mori publishes no download yet - no APT repository, no signing key of its own, no ISO to install from - so the way to use it is to build it from source.
+
+**Contributing.** [How to send a change](https://github.com/Morii-OS/.github/blob/main/CONTRIBUTING.md) - [build guide](https://github.com/Morii-OS/mori-os/blob/main/docs/building.md) - [where to ask](https://github.com/Morii-OS/.github/blob/main/SUPPORT.md)
