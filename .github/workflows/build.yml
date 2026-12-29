@@ -1,13 +1,16 @@
 name: Mori Bloom artwork
 
-# What this repository holds is source: SVG masters, a renderer, a Plymouth
-# script and a GRUB theme, plus the bitmaps rendered from them. A theme cannot
-# be loaded here - Plymouth needs a virtual terminal the kernel owns, which a
-# container has never had - so this workflow does not pretend to show the
-# splash. What it can prove, and proves every push, is that the committed
-# artwork is the artwork these files generate, at the sizes the specification
-# gives, with nothing dangling and no colour that docs/IDENTITY.md does not
-# allow.
+# What this repository holds is source: a renderer, a Plymouth script and a GRUB
+# theme, plus the bitmaps rendered from them. The vector masters are not here -
+# since 1.4 mori-toolkit owns the Mori Bloom, so that one identity serves the boot
+# splash, the menu bar, the About page and the login screen - which is why this job
+# checks the toolkit out beside itself and says what it is rendering from. A theme
+# cannot be loaded here, because Plymouth needs a virtual terminal the kernel owns,
+# and a container has never had one, so this workflow does not pretend to show the
+# splash. What it can prove, and proves every push, is that the committed artwork is
+# the artwork these files generate from those masters, at the sizes the
+# specification gives, with nothing dangling and no colour that docs/IDENTITY.md
+# does not allow.
 #
 # Scripts run by path, never inlined into the step, so the same commands work
 # locally and in CI.
@@ -22,6 +25,10 @@ on:
         description: mori-packaging ref holding the mori-plymouth-theme packaging
         type: string
         default: mori/boot-splash
+      toolkit-ref:
+        description: mori-toolkit ref whose data/brand holds the Bloom masters
+        type: string
+        default: mori/1.4
 
 permissions:
   contents: read
@@ -39,10 +46,27 @@ jobs:
     defaults:
       run:
         shell: bash
+    # Every step here then renders from, and checks, the same masters - the ones
+    # mori-toolkit owns. Nothing falls back to a copy in this repository, because
+    # there is no copy in this repository.
+    env:
+      MORI_BRAND_DIR: ${{ github.workspace }}/mori-toolkit/data/brand
+      TOOLKIT_DIR: ${{ github.workspace }}/mori-toolkit
 
     steps:
       - name: Check out the artwork
         uses: actions/checkout@v4
+
+      # The identity is mori-toolkit's, and this repository is one of its consumers
+      # like any other. Checked out beside the artwork so the masters the CI renders
+      # are the masters the toolkit installs, rather than a copy kept here that could
+      # drift - which is exactly the drift 1.4 removed.
+      - name: Check out the Bloom masters
+        uses: actions/checkout@v4
+        with:
+          repository: Morii-OS/mori-toolkit
+          ref: ${{ inputs.toolkit-ref || 'mori/1.4' }}
+          path: mori-toolkit
 
       - name: The scripts run by path, and are executable
         run: artwork/ci-modes.sh
@@ -50,8 +74,8 @@ jobs:
       - name: Install what renders SVG
         run: artwork/ci-install.sh
 
-      - name: The vector masters regenerate identically
-        run: artwork/ci-masters.sh
+      - name: The masters resolve, and are the identity they claim to be
+        run: artwork/ci-brand.sh
 
       - name: The bitmaps render, and are the size the specification gives
         run: artwork/ci-bitmaps.sh

@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Checks the Mori Bloom assets without booting anything.
 
-Four things can rot here without anyone noticing: a rendered bitmap can be
+Five things can rot here without anyone noticing: a rendered bitmap can be
 committed at the wrong size, a theme file can name an image that is not in the
 package, the colours can drift away from the palette in docs/IDENTITY.md, and a
 bitmap can sit in a theme directory that the specification has never heard of.
 None of that needs a display - Plymouth needs a kernel-owned virtual terminal,
 which a container does not have, so what CI can say has to be said from the
-files themselves.
+files themselves. The vector masters are not among those files any more: since 1.4
+mori-toolkit owns the identity, and the fifth thing checked here is that the
+masters this repository renders from are still the monochrome mark the identity is.
 
 Run from the repository root:  python3 artwork/check-assets.py
 It prints every problem it finds and exits non-zero if there was one.
@@ -22,6 +24,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 PLY = os.path.join(ROOT, "plymouth", "mori-bloom")
 GRUB = os.path.join(ROOT, "grub", "themes", "mori")
+
+sys.path.insert(0, HERE)
+import brand  # noqa: E402  - the same resolver render.py uses, for the masters
 
 # docs/IDENTITY.md section 3, as sizes on disk. A splash composites at device
 # pixels, so Plymouth art is rendered at 2x a logical mark; GRUB art is at the
@@ -47,6 +52,33 @@ PALETTE = {
     "#FFF3E2", "#CFC7E6", "#16211F", "#22302D",
     "#1C2826", "#101817",
 }
+
+# The chrome tones, also named in section 2: hairlines, a plate, a track, GRUB's
+# text. They are not brand colours and must not be used as such; they are listed
+# rather than allowed silently because a colour that ships in artwork and appears
+# in no list is a colour no reviewer can account for.
+DERIVED = {
+    "#31423E",  # the password plate's hairline
+    "#3A4E49",  # the entry field's hairline
+    "#2A3A37",  # the progress track
+    "#141D1B",  # the GRUB frame's ground
+    "#2F403C",  # the GRUB frame's hairline
+    "#C9D6CB",  # GRUB message, item and entry text
+    "#E8EFE7",  # GRUB's brighter entry text
+}
+
+# The two inks a master may draw with. The mark is monochrome on purpose, so a
+# master picking up a third colour means someone has started redesigning it here.
+INKS = {"#FFFFFF", "#000000"}
+
+# Text files in this repository that carry colour into shipped artwork.
+ART_FILES = (
+    "plymouth/mori-bloom/mori-bloom.plymouth",
+    "plymouth/mori-bloom/mori-bloom.script",
+    "grub/themes/mori/theme.txt",
+    "artwork/render.py",
+    "artwork/fastfetch-logo.py",
+)
 
 problems = []
 
@@ -166,15 +198,55 @@ def check_grub_references():
             fail(f"theme.txt refers to {name}, which is not in grub/themes/mori/")
 
 
+def brand_directory():
+    """The masters' directory, or None when this repository cannot see them.
+
+    artwork/brand.py exits when it finds nothing, which is right for a renderer and
+    wrong for a checker: a machine with no mori-toolkit installed still has four
+    valid things to say about the bitmaps in this repository. So the same order is
+    consulted here without the fatal exit, and the master check reports itself as
+    skipped rather than passing quietly.
+    """
+    from_environ = os.environ.get("MORI_BRAND_DIR", "")
+    candidates = [from_environ] if from_environ else []
+    candidates += list(brand.CANDIDATES)
+    candidates += [os.path.join(root, "data", "brand")
+                   for root in ("../mori-toolkit", "../../mori-toolkit")]
+    for candidate in candidates:
+        if candidate and os.path.isfile(os.path.join(candidate, "geometry.json")):
+            return candidate
+    return None
+
+
 def check_palette():
-    """Artwork may only use the colours the specification names."""
-    artwork = [os.path.join("artwork", "svg", n) for n in sorted(os.listdir(os.path.join(HERE, "svg")))]
-    artwork += [os.path.relpath(os.path.join(PLY, n), ROOT)
-                for n in ("mori-bloom.plymouth", "mori-bloom.script")]
-    for relative in artwork:
-        for colour in set(re.findall(r"#[0-9A-Fa-f]{6}\b", read(os.path.join(ROOT, relative)))):
-            if colour.upper() not in PALETTE and colour.upper() != "#FFFFFF":
-                fail(f"{relative}: {colour} is not in the palette in docs/IDENTITY.md")
+    """Shipped artwork may only use the colours the specification names.
+
+    The vector masters are not in this repository any more - mori-toolkit owns them -
+    so they are checked where they are found, and only for the two inks a monochrome
+    mark is allowed to draw with. The chrome around them is still this repository's
+    own and is held to the documented palette and derived-tone list.
+    """
+    for relative in ART_FILES:
+        path = os.path.join(ROOT, relative)
+        if not os.path.isfile(path):
+            fail(f"{relative}: artwork that carries colour is missing")
+            continue
+        allowed = {c.upper() for c in PALETTE} | {c.upper() for c in DERIVED}
+        for colour in sorted(set(re.findall(r"#[0-9A-Fa-f]{6}\b", read(path)))):
+            if colour.upper() not in allowed:
+                fail(f"{relative}: {colour} is in neither the palette nor the derived "
+                     "tones in docs/IDENTITY.md")
+
+    masters = brand_directory()
+    if masters is None:
+        print("note: no Mori Bloom masters reachable, so their inks were not checked")
+        return
+    for name in sorted(n for n in os.listdir(masters) if n.endswith(".svg")):
+        for colour in sorted(set(re.findall(r"#[0-9A-Fa-f]{6}\b",
+                                            read(os.path.join(masters, name))))):
+            if colour.upper() not in INKS:
+                fail(f"{name}: {colour} is not one of the mark's two inks - the Bloom "
+                     "is monochrome, and the boot theme is not where a redesign belongs")
 
 
 if __name__ == "__main__":
