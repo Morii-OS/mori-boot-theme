@@ -169,7 +169,7 @@ Every place the identity appears, what it needs, and where that file goes.
 | 7 | Menu bar | `mori-bloom-micro-{dark,light}.svg` | 16 px in a 40 px cell, no text beside it | SVG | mori-compositor | **done in 1.4** — it is the bar's leading control and opens the session menu |
 | 8 | Application icons | per-app mark on the rounded-square bloom plate | 16–1024 px, 48 grid | SVG + PNG | mori-icon-theme | not started |
 | 9 | System icon / About | `mori-bloom{,-dark,-light}.svg` | 96 px on the page | SVG | mori-settings | **done in 1.4** — no copy installed by Settings any more |
-| 10 | Wallpapers | bloom on `#FFF3E2` / `#CFC7E6` / `#101817` fields | 3840 × 2160, paired light and dark | PNG | mori-wallpapers | not started; upstream's are third-party photographs |
+| 10 | Wallpapers | the *petal* as motif on `#FFF3E2` / `#CFC7E6` / `#101817` fields — never the assembled mark | 3840 × 2160, paired light and dark | PNG | mori-wallpapers | **done in 1.4** — ten concepts, two halves each, generated from the master's own path data; upstream's third-party photographs still install beside them |
 | 11 | Fastfetch logo | `artwork/fastfetch-logo.py`, committed into the ISO as `usr/share/mori/fastfetch/logo.txt` | 16 lines × 32 columns | text | mori-packaging `iso/config/includes.chroot` | **done** — drawn from `geometry.json` |
 | 12 | Installer | `mori-bloom.svg` | 256 px | PNG | mori-installer | not started |
 | 13 | Documentation | composed: mark + wordmark | header height 48 px | SVG | mori-os `docs/` | available now |
