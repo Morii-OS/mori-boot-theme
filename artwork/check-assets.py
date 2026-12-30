@@ -51,6 +51,9 @@ PALETTE = {
     "#9FB79A", "#6F8A6C", "#4F8B86", "#2F5B58",
     "#FFF3E2", "#CFC7E6", "#16211F", "#22302D",
     "#1C2826", "#101817",
+    # The boot splash's field, and the one ground that is allowed to be it. Section 3 of
+    # docs/IDENTITY.md keeps every other surface above #101817.
+    "#000000",
 }
 
 # The chrome tones, also named in section 2: hairlines, a plate, a track, GRUB's
@@ -96,6 +99,79 @@ def png_size(path):
     if header[12:16] != b"IHDR":
         return None
     return struct.unpack(">II", header[16:24])
+
+
+def png_pixels(path):
+    """[(r, g, b, a), ...] for an 8-bit non-interlaced RGBA/RGB/grey PNG.
+
+    stdlib only, on purpose: the CI container has librsvg, ImageMagick and python3, and
+    no imaging library a check can be written against. Sizes alone were not enough - the
+    mark that shipped invisible through the whole of 1.4 was the right size, in the right
+    file, referenced by the right name, and black.
+    """
+    import zlib
+
+    with open(path, "rb") as handle:
+        data = handle.read()
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    pos, chunks, palette, interlace, depth, colour = 8, b"", None, 8, None, None
+    while pos + 8 <= len(data):
+        (length,) = struct.unpack(">I", data[pos:pos + 4])
+        kind = data[pos + 4:pos + 8]
+        body = data[pos + 8:pos + 8 + length]
+        if kind == b"IHDR":
+            width, height, depth, colour, compression, filtering, interlace = \
+                struct.unpack(">IIBBBBB", body)
+        elif kind == b"PLTE":
+            palette = body
+        elif kind == b"IDAT":
+            chunks += body
+        elif kind == b"IEND":
+            break
+        pos += 12 + length
+    if depth != 8 or interlace != 0 or colour not in (0, 2, 3, 4, 6):
+        return None
+    channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[colour]
+    raw = zlib.decompress(chunks)
+    stride = width * channels
+    previous = bytearray(stride)
+    out = []
+    at = 0
+    for _ in range(height):
+        kind = raw[at]
+        at += 1
+        line = bytearray(raw[at:at + stride])
+        at += stride
+        for index in range(stride):
+            left = line[index - channels] if index >= channels else 0
+            up = previous[index]
+            upper_left = previous[index - channels] if index >= channels else 0
+            if kind == 1:
+                line[index] = (line[index] + left) & 0xFF
+            elif kind == 2:
+                line[index] = (line[index] + up) & 0xFF
+            elif kind == 3:
+                line[index] = (line[index] + ((left + up) >> 1)) & 0xFF
+            elif kind == 4:
+                p_ = left + up - upper_left
+                pa, pb, pc = abs(p_ - left), abs(p_ - up), abs(p_ - upper_left)
+                predictor = left if (pa <= pb and pa <= pc) else (up if pb <= pc else upper_left)
+                line[index] = (line[index] + predictor) & 0xFF
+        previous = line
+        for index in range(0, stride, channels):
+            if colour == 6:
+                out.append(tuple(line[index:index + 4]))
+            elif colour == 2:
+                out.append((line[index], line[index + 1], line[index + 2], 255))
+            elif colour == 0:
+                out.append((line[index],) * 3 + (255,))
+            elif colour == 4:
+                out.append((line[index],) * 3 + (line[index + 1],))
+            else:
+                pick = palette[line[index] * 3:line[index] * 3 + 3]
+                out.append((pick[0], pick[1], pick[2], 255))
+    return out
 
 
 def read(path):
@@ -198,6 +274,59 @@ def check_grub_references():
             fail(f"theme.txt refers to {name}, which is not in grub/themes/mori/")
 
 
+# What the rasters have to be made of, against the ground the script draws them on.
+#
+# The splash field is pure black, so every mark on it has to be light ink. `logo.png`
+# was rendered from mori-toolkit's `-dark` master while that master's fold gradients
+# still carried stop-opacity and no stop-color, and SVG's default stop colour is black:
+# the file was the right size, in the right place, named correctly, and completely
+# invisible. Size checks could not see that and did not.
+INKS_LIGHT = ("plymouth/mori-bloom/logo.png",
+              "plymouth/mori-bloom/watermark.png",
+              "plymouth/mori-bloom/lock.png",
+              "plymouth/mori-bloom/bullet.png")
+# A plate is a ground, not a mark: it sits under light text and has to stay dark.
+INKS_DARK = ("plymouth/mori-bloom/box.png", "plymouth/mori-bloom/entry.png")
+
+
+def check_ink():
+    """Light ink on the black field, dark ink for the plate. From the pixels."""
+    for relative in INKS_LIGHT:
+        path = os.path.join(ROOT, relative)
+        pixels = png_pixels(path) if os.path.isfile(path) else None
+        if pixels is None:
+            fail(f"{relative}: pixels could not be read, so its ink is unknown")
+            continue
+        ink = [p for p in pixels if p[3] > 128]
+        if not ink:
+            fail(f"{relative}: fully transparent, and a splash with no mark in it is "
+                 "not a splash")
+            continue
+        light = sum(0.2126 * r + 0.7152 * g + 0.0722 * b for r, g, b, _ in ink) / len(ink)
+        if light < 180:
+            fail(f"{relative}: its ink measures {light:.0f} of 255 on a pure-black "
+                 "field - the mark is dark on dark, which is the splash going invisible")
+        opaque = sum(1 for p in pixels if p[3] > 128) / len(pixels)
+        if opaque > 0.92:
+            fail(f"{relative}: covers {opaque:.0%} of its box, which is not the Bloom's "
+                 "shape but a filled square")
+
+    for relative in INKS_DARK:
+        path = os.path.join(ROOT, relative)
+        pixels = png_pixels(path) if os.path.isfile(path) else None
+        if pixels is None:
+            fail(f"{relative}: pixels could not be read, so its ground is unknown")
+            continue
+        solid = [p for p in pixels if p[3] > 200]
+        if not solid:
+            fail(f"{relative}: nothing opaque, so a prompt has no plate behind it")
+            continue
+        dark = sum(0.2126 * r + 0.7152 * g + 0.0722 * b for r, g, b, _ in solid) / len(solid)
+        if dark > 96:
+            fail(f"{relative}: its ground measures {dark:.0f} of 255, and a plate that "
+                 "bright is not the splash's chrome")
+
+
 def brand_directory():
     """The masters' directory, or None when this repository cannot see them.
 
@@ -258,9 +387,11 @@ if __name__ == "__main__":
     check_plymouth_references()
     check_grub_references()
     check_palette()
+    check_ink()
     for problem in problems:
         print(f"FAIL {problem}", file=sys.stderr)
     if problems:
         sys.exit(1)
     print(f"ok: {len(SIZES)} bitmaps at their specified sizes, "
-          "theme and GRUB references resolve, palette matches the specification")
+          "theme and GRUB references resolve, palette matches the specification, "
+          "and the marks are light on the field they are drawn on")

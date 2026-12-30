@@ -48,10 +48,11 @@ done
 
 # The numbers render.py reads, and the ink each master promises its name.
 python3 - "$masters" <<'PY' || failed=1
-import json, os, sys
+import json, os, re, sys
 
 where = sys.argv[1]
 geometry = json.load(open(os.path.join(where, "geometry.json")))
+TONE_MASTERS = ("mori-bloom.svg", "mori-bloom-dark.svg", "mori-bloom-light.svg")
 missing = [key for key in ("canvas", "petalW", "petalH", "gutterX", "gutterY",
                            "sideRadius", "innerRadius", "markW", "markH")
            if key not in geometry]
@@ -65,6 +66,20 @@ for name, ink in (("mori-bloom-dark.svg", "#FFFFFF"), ("mori-bloom-light.svg", "
     body = open(os.path.join(where, name), encoding="utf-8").read()
     if f'fill="{ink}"' not in body:
         sys.exit(f"{name}: no fill=\"{ink}\", so its name does not say what it draws with")
+    # A group fill is a promise; a gradient stop is what actually paints. SVG's default
+    # stop colour is black, so a fold that names only stop-opacity rasterises black and
+    # the light-ink master this repository renders logo.png from becomes invisible on the
+    # splash's black field. mori-toolkit's check-identity.py says the same thing where the
+    # masters live; saying it here is what stops the boot theme learning about it last.
+    stops = re.findall(r"<stop\b[^>]*/?>", body)
+    if name in TONE_MASTERS:
+        want = "currentColor" if name == "mori-bloom.svg" else ink
+        if not stops:
+            sys.exit(f"{name}: a tone master with no fold is not the measured mark")
+        if any(f'stop-color="{want}"' not in stop for stop in stops):
+            sys.exit(f"{name}: a fold stop with no stop-color=\"{want}\" paints black")
+    elif stops:
+        sys.exit(f"{name}: a flat master carries no fold gradient at panel size")
 
 # artwork/brand.py's search order against the toolkit's resolver, when the toolkit is
 # beside this checkout. Nothing here fails if it is not: the installed paths above are

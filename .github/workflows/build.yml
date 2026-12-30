@@ -86,6 +86,13 @@ jobs:
       - name: Theme references and palette resolve
         run: artwork/check-assets.py
 
+      # The container cannot load a splash — Plymouth needs a VT the kernel owns — so the
+      # four seconds are checked as a specification: black field, 200 refreshes, one
+      # animated number, and the frame it ends on assigned from the shipped master. What
+      # needs a panel is measured in a guest by artwork/ci-boot-sequence.sh.
+      - name: The boot sequence is the documented four seconds
+        run: artwork/check-boot-sequence.py
+
       - name: The terminal banner renders from the same geometry
         run: artwork/ci-banner.sh
 

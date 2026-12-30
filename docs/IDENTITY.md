@@ -116,8 +116,9 @@ colour into shipped bitmaps and fails on one that is not listed below.
 | Background, soft | Mori Lavender | `#CFC7E6` | 0.812 0.780 0.902 | secondary light ground, wallpapers |
 | Ink | Mori Ink | `#16211F` | 0.086 0.129 0.122 | GRUB message background |
 | Ink, raised | Mori Ink Raised | `#22302D` | 0.133 0.188 0.176 | dialog plates |
-| Field, top | — | `#1C2826` | 0.110 0.157 0.149 | splash and GRUB gradient start |
-| Field, bottom | — | `#101817` | 0.063 0.094 0.090 | splash and GRUB gradient end |
+| Field, top | — | `#1C2826` | 0.110 0.157 0.149 | GRUB gradient start |
+| Field, bottom | — | `#101817` | 0.063 0.094 0.090 | GRUB gradient end, darkest desktop field |
+| Boot field | — | `#000000` | 0.000 0.000 0.000 | the boot splash's field, and nothing else |
 
 Seven more values appear in shipped artwork and are named here rather than allowed
 silently — a colour that ships in no list is a colour no reviewer can account for.
@@ -135,9 +136,18 @@ They are chrome, not brand: none of them may be used as a brand colour.
 
 Rules:
 
-- Never pure black, never pure white as a *ground*. The darkest field is `#101817`,
-  the lightest `#FFF3E2`. The mark's own ink is the exception and has to be: `#FFFFFF`
-  and `#000000` at measured alpha are what the reference is made of.
+- Never pure black, never pure white as a *ground* — except the boot splash, which is
+  pure black and has been decided so rather than drifted so. The darkest desktop field is
+  `#101817`, the lightest `#FFF3E2`. A splash is written on a panel that is off, in a room
+  that may be dark, at the one moment Mori is not yet a desktop: any field lighter than
+  `#000000` is a rectangle the boot has to be inside, and `#000000` is the only colour that
+  is not a choice about a panel. The mark's own ink is the other exception and has to be:
+  `#FFFFFF` and `#000000` at measured alpha are what the reference is made of.
+- Because the splash field is `#000000`, everything on it is light ink. That is the whole
+  reason `-dark` exists and the reason `artwork/check-assets.py` measures the rasters
+  instead of trusting their names: a master whose fold gradients carry `stop-opacity` but
+  no `stop-color` rasterises black (SVG's default stop colour), and a black mark on a black
+  field is a splash with nothing in it.
 - Tone belongs to the surfaces where the mark is the subject — the splash, the About
   page. Everywhere it is a control or a label's neighbour it is symbolic or micro, and
   a second full-colour bloom in the same view is two things competing to be the logo.
@@ -151,7 +161,7 @@ Every place the identity appears, what it needs, and where that file goes.
 | # | Surface | Asset | Size | Format | Repository | Status |
 |---|---|---|---|---|---|---|
 | 1 | Organisation avatar | composed: `mori-bloom.svg` + wordmark | 1200 × 300 crop, or 400 × 400 symbol | PNG | GitHub setting, not a file | spec here; upload pending owner |
-| 2 | Boot splash | `mori-bloom-dark.svg` | 576 × 576 (2x of a 288 logical mark) | PNG | mori-boot-theme | **done** |
+| 2 | Boot splash | `mori-bloom-dark.svg` | 576 × 576 (2x of a 288 logical mark), drawn at 1:1 wherever the panel holds it | PNG | mori-boot-theme | **done** — four seconds on `#000000`, ending on the mark itself |
 | 3 | Boot splash dialog | `mori-bloom-symbolic-dark.svg` + plates | 720×168, 640×64, 32×32, 56×56 | PNG | mori-boot-theme | **done** |
 | 4 | Boot menu | `geometry.json`, drawn as paths | 1920×1080, 1200×480, 1120×76, 48×48 | PNG | mori-boot-theme | **done** |
 | 5 | Login screen | `mori-bloom-symbolic-{dark,light}.svg` | 128 px | SVG | mori-compositor (`src/auth`) | **done in 1.4** |
@@ -171,6 +181,33 @@ it carried the wrong mark, and a lockup is the one asset that cannot be measured
 reference sheet the developer approved, because the type is a decision still open
 (section 5). A surface that wants a lockup composes `mori-bloom.svg` with the wordmark
 set in the stack below, at the size that surface has.
+
+### The boot splash sequence
+
+`plymouth/mori-bloom/mori-bloom.script`, checked by `artwork/check-boot-sequence.py`.
+Plymouth gives a script no clock, so the sequence counts refreshes and Plymouth drives
+refresh 50 times a second:
+
+| Refreshes | Seconds | What is on the panel |
+|---|---|---|
+| 0–14 | 0.00–0.30 | `#000000`, nothing drawn |
+| 15–144 | 0.30–2.90 | the mark's opacity on a smoothstep, 0 → 1 |
+| 145–199 | 2.90–4.00 | exactly the approved mark, unmoving |
+| 200 onward | 4.00 s | the same frame, until Plymouth quits |
+
+- The animation moves one number: the opacity of `logo.png`. Nothing is scaled, rotated,
+  cropped, re-centred or redrawn between frames, so every frame of the sequence is the same
+  artwork as the last one and the final frame is the master, at 1:1, upright, at full
+  strength. The opening comes from the mark's measured fold — `tone.json`'s B petals sit at
+  0.83–0.97 alpha and the A petals at 0.15–0.32, so rising off black brings the bright pair
+  into sight first and the folded pair after them. That is a bloom in the artwork that is
+  already there, not one the script adds.
+- A passphrase prompt, a message, or the root being mounted ends the sequence at its final
+  frame rather than interrupting it, and dims the mark to 0.45. A two-second boot and a
+  ninety-second boot both finish on the logo; only how long it is held differs.
+- The boot-progress hairline is hidden for the four seconds and appears only if Plymouth
+  reports progress after them. The sequence ends on the mark alone; a boot still running
+  forty seconds later still says so.
 
 ## 4. Naming
 
