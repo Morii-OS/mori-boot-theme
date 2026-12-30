@@ -9,7 +9,7 @@
 # is - which is what artwork/check-assets.py measures, including the case of a
 # bitmap that is in a theme directory but not in the specification.
 #
-# Like ci-masters.sh this avoids git: the container checks the repository out by
+# Like ci-brand.sh this avoids git: the container checks the repository out by
 # tarball, so there is no index to diff against. The saved copy is what this run
 # changed, and it is put back afterwards so the script leaves the tree as it
 # found it.

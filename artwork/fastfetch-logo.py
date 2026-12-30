@@ -1,98 +1,108 @@
 #!/usr/bin/env python3
 """Renders the Mori Bloom as a fastfetch / terminal logo.
 
-The geometry and palette are the ones in docs/IDENTITY.md and used by
-generate-svg.py; nothing is redrawn here. A terminal cell is about twice as
-tall as it is wide, so the grid has twice as many columns as rows.
+Nothing is drawn from memory here: the petals come from the brand directory's
+geometry.json - the same measurement the SVG masters are generated from - and the
+shading comes from tone.json, which is the fold read off the developer's reference
+sheet. Until 1.4 this script carried its own ellipse geometry and a radial teal-to-sage
+gradient that the mark never had, so the terminal logo was a fifth version of a logo
+that is supposed to be one.
 
-The mark is drawn as line art: a cell whose centre sits within half a cell of a
-petal edge becomes an outline cell, the rest of the flower is shaded by how far
-it is from the centre, deepening towards the core. Overlapping petal outlines
-are what make a small bloom read as a flower rather than as a cross. Colour
-indices 1..5 follow the same radius bands as the radial gradient in the vector
-masters, so the mark runs from teal-deep at the core to sage at the tips.
+A terminal cell is about twice as tall as it is wide, so the grid has twice as many
+columns as rows, and the canvas is sampled at cell centres.
 
-Run from the repository root:  python3 artwork/fastfetch-logo.py [rows]
+The colour indices follow the measured ink rather than a radius: the reference's dark
+panel puts the mark's two diagonal petals at 0.20-0.32 coverage and the other two at
+0.83-0.97, so the pairing that makes the Bloom recognisable is what the logo shows.
+Index 1 is the dim pair, 3 the bright pair, 4 the outline; 2 and 5 are left free for a
+caller that wants the wordmark in its own colour.
+
+Run from the repository root:
+    python3 artwork/fastfetch-logo.py [--brand DIR] [rows]
 
 The result is written to stdout, to be copied into the ISO includes of
 Morii-OS/mori-packaging; it is not committed here.
 """
 
-import math
+import os
 import sys
 
-SIZE = 512
-C = SIZE / 2
-MARGIN = 40
-PETAL_RX = 62
-PETAL_RY = 128
-PETAL_OFF = C - MARGIN - PETAL_RY
-CENTER_R = 26
-REACH = C - MARGIN
-ROTATIONS = (0, 90, 180, 270)
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import brand
 
 OUTLINE = "@"
-FILL = " .:-=+*#"          # core to tip, densest at the core
-CENTER_FILL = "%"
+# One glyph per measured weight, so the pairing survives a terminal's grid instead of
+# being smeared into a gradient the reference does not have.
+DIM_GLYPH, BRIGHT_GLYPH = "+", "#"
+DIM, BRIGHT = 1, 3
+OUTLINE_INDEX = 4
 
 
-def petal_local(x, y, rotation):
-    """Point in the frame of one petal, origin at that petal's own centre."""
-    dx, dy = x - C, y - C
-    a = math.radians(rotation)
-    # Undo the SVG rotate(rotation 256 256): rotate the point back, then lift
-    # by the petal offset, which sits along -y before the rotation.
-    px = dx * math.cos(a) + dy * math.sin(a)
-    py = -dx * math.sin(a) + dy * math.cos(a) + PETAL_OFF
-    return px, py
+def sample(argv):
+    """--brand DIR, then rows: the argument that is a plain integer is the row count."""
+    rows, where = 16, None
+    for i, argument in enumerate(argv):
+        if argument == "--brand":
+            where = argv[i + 1]
+        elif argument.startswith("--brand="):
+            where = argument.split("=", 1)[1]
+        elif argument.isdigit():
+            rows = int(argument)
+    return (where or brand.directory([])), rows
 
 
-def shape(x, y):
-    """(inside, distance to the nearest outline) for a canvas point."""
-    inside, nearest = False, 1e9
-    for rotation in ROTATIONS:
-        px, py = petal_local(x, y, rotation)
-        # Distance to an ellipse, measured along the normalised radius and
-        # scaled by the petal's narrow radius; exact on the wide axis, close
-        # enough for line art.
-        q = math.hypot(px / PETAL_RX, py / PETAL_RY)
-        edge = abs(q - 1.0) * PETAL_RX
-        if q <= 1.0:
-            inside = True
-        nearest = min(nearest, edge)
-    # The centre disc adds its own ring to the outline.
-    r = math.hypot(x - C, y - C)
-    inside = inside or r <= CENTER_R
-    nearest = min(nearest, abs(r - CENTER_R))
-    return inside, nearest
+def ink(x, y, petals, profiles):
+    """(coverage, distance to the nearest petal outline) at one canvas point.
+
+    A petal's coverage is the fold measured across its short axis, so the shading runs
+    the way the reference's does - from the sharp outer corner towards the centre - and
+    the two diagonal pairs stay two different weights.
+    """
+    best, nearest = 0.0, 1e9
+    for index, (box, radii) in enumerate(petals):
+        d = brand.rounded_rect_distance(x, y, box, radii)
+        nearest = min(nearest, abs(d))
+        if d <= 0.0:
+            best = max(best, profiles[index % 2])
+    return best, nearest
 
 
-def render(rows):
+def render(rows, where):
+    geometry = brand.geometry(where)
+    tone = brand.tone(where)
+    canvas, _, _, petals = brand.petal_boxes(geometry)
+    # The two diagonal pairs, by their measured mean coverage on the dark panel - the
+    # panel a terminal sits on.
+    def mean(key, fallback):
+        entry = tone.get(key)
+        return entry["mean"] if entry else fallback
+    bright = max(mean("B-dark", 0.899), mean("A-dark", 0.216))
+    dim = min(mean("B-dark", 0.899), mean("A-dark", 0.216))
+    # petal_boxes() returns top-left, top-right, bottom-right, bottom-left, and the
+    # reference's dim pair is top-left with bottom-right: A-dark measures 0.216 mean
+    # coverage against B-dark's 0.899 on the panel a terminal sits on.
+    profiles = [dim, bright, dim, bright]
+
     cols = rows * 2
-    cw, ch = SIZE / cols, SIZE / rows
+    cw, ch = canvas / cols, canvas / rows
     out = []
     for row in range(rows):
         line = []
         for col in range(cols):
-            x = (col + 0.5) * cw
-            y = (row + 0.5) * ch
-            r = math.hypot(x - C, y - C)
-            inside, edge = shape(x, y)
-            # A cell touches the outline when a neighbour centre is on the other
-            # side of it, which catches edges between cell centres.
+            x, y = (col + 0.5) * cw, (row + 0.5) * ch
+            coverage, edge = ink(x, y, petals, profiles)
             touches = edge <= max(cw, ch) * 0.75
-            if not inside and not touches:
+            if coverage <= 0.0 and not touches:
                 line.append((" ", 1))
                 continue
-            band = min(5, 1 + int(r / REACH * 5))
             if touches and edge <= max(cw, ch) * 0.5:
-                ch_, band = OUTLINE, min(band + 1, 5)
-            elif r <= CENTER_R:
-                ch_ = CENTER_FILL
-            else:
-                depth = min(len(FILL) - 1, int(r / REACH * (len(FILL) - 1)))
-                ch_ = FILL[len(FILL) - 1 - depth]
-            line.append((ch_, band))
+                line.append((OUTLINE, OUTLINE_INDEX))
+                continue
+            heavy = coverage >= (bright + dim) / 2
+            line.append((BRIGHT_GLYPH if heavy else DIM_GLYPH,
+                         BRIGHT if heavy else DIM))
         out.append(colorize(line))
     return "\n".join(out)
 
@@ -108,4 +118,5 @@ def colorize(cells):
 
 
 if __name__ == "__main__":
-    print(render(int(sys.argv[1]) if len(sys.argv) > 1 else 16))
+    where, rows = sample(sys.argv[1:])
+    print(render(rows, where))

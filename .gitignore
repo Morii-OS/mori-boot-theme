@@ -1,5 +1,8 @@
 # The PNGs are committed on purpose: a build must not need librsvg, and a
-# reviewer should see the artwork in the diff. The generated vector masters and
-# the scratch SVGs render.py writes are reproducible from the two scripts, so
-# they stay out of the tree unless they change deliberately.
+# reviewer should see the artwork in the diff. The scratch SVGs render.py writes
+# are reproducible from it, so they stay out of the tree. The vector masters are
+# out of this repository entirely since 1.4 - mori-toolkit owns the identity.
 artwork/render/
+
+# Python writes this next to artwork/brand.py the moment a script imports it.
+artwork/__pycache__/

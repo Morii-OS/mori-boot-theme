@@ -1,25 +1,44 @@
 # Mori Bloom — the Mori OS boot splash.
 #
-# The bloom sits a third of the way down the screen and breathes: its opacity
-# moves between 0.72 and 1 over about three seconds, which reads as the flower
-# opening rather than as a spinner. A hairline progress bar under it carries the
-# boot fraction, and the same bar is the only thing that moves during
-# passphrase entry, where the bloom dims so the dialog stays the subject.
+# Four seconds, on a field of pure black, ending on the mark and nowhere else:
 #
-# Everything is drawn from the images in this directory; the script creates no
-# shapes of its own. Sizes are fractions of the screen so one asset set covers
-# 720p through 4K, and the artwork ships at 2x so a HiDPI panel loses nothing.
+#   0.00 s  black. Nothing is drawn yet.
+#   0.30 s  the bloom starts to arrive, opacity only, on a smoothstep.
+#   2.90 s  the mark is at full strength, and stays there.
+#   4.00 s  the sequence is over. Nothing moves again until Plymouth quits.
+#
+# The animation scales, rotates, crops or redraws nothing. It changes one number —
+# the opacity of the shipped logo.png — because the mark's measured fold is already a
+# sequence: fold-B petals sit at 0.83–0.97 alpha and fold-A petals at 0.15–0.32, so as
+# the whole mark rises off black the bright petals cross the threshold first and the
+# folded ones arrive after them. A bloom opening, drawn by the artwork rather than by
+# this script.
+#
+# The last frame is therefore *exactly* the approved upright logo: the same pixels
+# mori-toolkit installs, unrotated and undistorted, at full opacity. On a panel that can
+# hold the asset at 1:1 — 576 device pixels, which is the 2x rendering of a 288 px mark —
+# it is drawn unrescaled, and the sprite's image is the original rather than a second
+# Scale() of it, so what the boot ends on is byte-comparable with the master. Only a
+# panel too small for the mark scales it, and then it scales it whole.
+#
+# Two things shorten the sequence instead of being shortened by it. A passphrase prompt
+# parks the intro at its final frame and dims it, so the plate is the subject and the
+# mark behind it is complete rather than half-open. Mounting the root parks it the same
+# way, so a two-second boot still ends on the mark rather than on a quarter-faded one.
+#
+# The field is pure black here and only here. docs/IDENTITY.md keeps every other Mori
+# surface away from #000000; a boot splash gets no lighter field than the panel it is
+# written on, and this is the one place where that has been decided rather than drifted.
 #
 # Language notes: Plymouth embeds its own tiny interpreter, not Lua. There is no
-# Math.PI, so the half-turn is written out; `local.` and `global.` are how a
-# function declares what it owns; and an image's GetWidth() is its intrinsic
-# width in device pixels, so every placement here goes through a scale.
+# Math.PI, so the half-turn is written out; `local.` and `global.` are how a function
+# declares what it owns; and an image's GetWidth() is its intrinsic width in device
+# pixels, so every placement here goes through a scale.
 
-# The Mori Bloom background: the deep end of the palette, never pure black, so a
-# dim panel still shows the field as a field. Window.SetBackgroundTopColor takes
-# 0..1 floats, which is the same ink as #1C2826 and #101817 in docs/IDENTITY.md.
-Window.SetBackgroundTopColor(0.110, 0.157, 0.149);
-Window.SetBackgroundBottomColor(0.063, 0.094, 0.090);
+# Pure black, flat, no gradient. Both ends of the ramp are zero because a gradient that
+# goes somewhere is a field, and a field is not what the splash is meant to be.
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
 
 # The three states a splash moves between. The example theme that ships with
 # Plymouth starts the same way, because SetRefreshFunction runs before any
@@ -31,16 +50,21 @@ screen.height = Window.GetHeight();
 
 #----------------------------------------- Geometry --------------------------------
 
-# The bloom is 30% of the shorter edge, which keeps its apparent size the same on
-# a 1366x768 laptop panel and a 3840x2160 one. Clamped so anamorphic framebuffers
-# cannot stretch it across the whole screen.
+# The bloom is the shipped mark at its own size whenever the panel can hold it: 576
+# device pixels, which is a 288 px mark on a 2x HiDPI panel. A panel too small for that
+# gets the whole mark at 55% of its shorter edge instead of a clipped one, and a mark
+# scaled down is still scaled whole — no crop, no rotation, no second geometry.
 fun bloom_size()
 {
-  local.size = Math.Int(screen.height * 0.30);
-  local.cap = Math.Int(screen.width * 0.42);
+  local.native = bloom.image.GetWidth();
+  local.tall = Math.Int(screen.height * 0.55);
+  local.wide = Math.Int(screen.width * 0.55);
+  local.size = local.native;
 
-  if (local.size > local.cap)
-    local.size = local.cap;
+  if (local.tall < local.size)
+    local.size = local.tall;
+  if (local.wide < local.size)
+    local.size = local.wide;
   if (local.size < 64)
     local.size = 64;
 
@@ -52,44 +76,92 @@ fun center_x(width)
   return Window.GetX() + Math.Int(Window.GetWidth() / 2 - width / 2);
 }
 
+# Where the mark's centre sits, as a fraction of the screen height. Everything else in
+# the splash is placed from it: the hairline below the mark, the plate below that.
+mark.centre = 0.352;
+
 #----------------------------------------- Bloom --------------------------------
 
-bloom.size = bloom_size();
 bloom.image = Image("logo.png");
-bloom.scaled = bloom.image.Scale(bloom.size, bloom.size);
-bloom.sprite = Sprite(bloom.scaled);
+bloom.size = bloom_size();
+
+# The image the sequence ends on. Where the panel takes the mark at 1:1 this is the file
+# Plymouth was handed rather than a resampled copy of it, which is what lets
+# artwork/check-boot-sequence.py compare a settled splash against the master pixel for
+# pixel; a mark drawn on an OCR test with the wrong geometry fails there rather than
+# quietly looking a little soft.
+if (bloom.size == bloom.image.GetWidth())
+  bloom.exact = bloom.image;
+else
+  bloom.exact = bloom.image.Scale(bloom.size, bloom.size);
+
+bloom.sprite = Sprite(bloom.exact);
 bloom.sprite.SetX(center_x(bloom.size));
-bloom.sprite.SetY(Window.GetY() + Math.Int(Window.GetHeight() * 0.32 - bloom.size / 2));
+bloom.sprite.SetY(Window.GetY() + Math.Int(Window.GetHeight() * mark.centre - bloom.size / 2));
 bloom.sprite.SetZ(10000);
+bloom.sprite.SetOpacity(0);
 
-# A slow pulse. 0.021 radians per refresh at the default 50 Hz is a ~3 s period;
-# the floor of 0.72 keeps the flower present rather than blinking it out. The
-# prelude defines Math.Pi, so the turn is written from it rather than typed.
-bloom.phase = 0;
-bloom.step = 0.021;
-bloom.floor = 0.72;
+#----------------------------------------- Four seconds -------------------------
 
-fun bloom_refresh()
+# Plymouth has no clock in a script, so the timeline counts refreshes. The device
+# manager calls a theme's refresh function 50 times a second unless it is told
+# otherwise, and 200 of them is the four seconds the splash is specified to last. The
+# number is checked rather than trusted: artwork/ci-boot-sequence.sh boots a disposable
+# Debian 13 guest and measures how long the mark actually took to settle.
+intro.rate = 50;
+intro.black = 15;    # 0.30 s  nothing drawn, the field only
+intro.open = 130;    # 2.60 s  the fold rising off black
+intro.hold = 55;     # 1.10 s  the finished mark, unmoving
+intro.total = intro.black + intro.open + intro.hold;
+intro.frame = 0;
+
+fun intro_opened()
 {
-  local.opacity;
+  return intro.frame >= intro.black + intro.open;
+}
 
-  bloom.phase = bloom.phase + bloom.step;
-  if (bloom.phase > 2 * Math.Pi)
-    bloom.phase = bloom.phase - 2 * Math.Pi;
+fun intro_over()
+{
+  return intro.frame >= intro.total;
+}
 
-  local.opacity = (Math.Cos(bloom.phase) + 1) / 2;
-  local.opacity = local.opacity * (1 - bloom.floor) + bloom.floor;
+# A smoothstep. The mark neither snaps into the black nor arrives at full strength on a
+# straight ramp, which is what makes 2.6 s of opacity read as opening rather than fading.
+fun intro_opacity()
+{
+  local.x;
 
-  # During a dialog the bloom recedes behind the prompt instead of competing
-  # with it, and during a message it holds still so the text is the subject.
+  if (intro.frame <= intro.black)
+    return 0;
+  if (intro_opened())
+    return 1;
+
+  local.x = (intro.frame - intro.black) / intro.open;
+  return local.x * local.x * (3 - 2 * local.x);
+}
+
+fun bloom_draw()
+{
+  local.opacity = intro_opacity();
+
+  # A prompt or a message is the subject, so the sequence stops for it — at its end, not
+  # partway through: a locked lid asks for a passphrase over a mark that is already the
+  # finished one, dimmed, rather than a half-open flower that never got to finish.
   if (status == "password" || status == "message")
-    local.opacity = local.opacity * 0.45;
+    {
+      intro.frame = intro.total;
+      local.opacity = 0.45;
+    }
 
   bloom.sprite.SetOpacity(local.opacity);
 }
 
-#----------------------------------------- Progress --------------------------------
+#----------------------------------------- Progress -----------------------------
 
+# Nothing but the mark is on the field for the four seconds, so the sequence ends on the
+# logo alone. Boot fraction still reaches the splash: the hairline appears the first time
+# Plymouth reports progress once the sequence is over, which is the case that wants it —
+# a boot still running long after its branding finished.
 progress.original = Image("progress_bar.png");
 progress.track = Image("progress_box.png");
 
@@ -110,27 +182,36 @@ if (progress.height > 10)
 progress.track.scaled = progress.track.Scale(progress.width, progress.height);
 progress.track.sprite = Sprite(progress.track.scaled);
 progress.track.x = center_x(progress.width);
-progress.track.y = Window.GetY() + Math.Int(Window.GetHeight() * 0.32 + bloom.size / 2
-                                            + screen.height * 0.06);
+progress.track.y = Window.GetY() + Math.Int(Window.GetHeight() * mark.centre + bloom.size / 2
+                                            + screen.height * 0.055);
 progress.track.sprite.SetPosition(progress.track.x, progress.track.y, 9000);
+progress.track.sprite.SetOpacity(0);
 
 progress.bar = progress.original.Scale(progress.width, progress.height);
 progress.bar.sprite = Sprite(progress.bar);
 progress.bar.sprite.SetPosition(progress.track.x, progress.track.y, 9001);
 progress.bar.sprite.SetOpacity(0);
 progress.fraction = 0;
+progress.shown = false;
 
 fun progress_set(duration, fraction)
 {
-  local.width = Math.Int(progress.width * fraction);
+  local.width;
 
+  progress.fraction = fraction;
+
+  if (!intro_over())
+    return;
+
+  local.width = Math.Int(progress.width * fraction);
   if (local.width < 1)
     local.width = 1;
 
-  progress.fraction = fraction;
   progress.bar = progress.original.Scale(local.width, progress.height);
   progress.bar.sprite.SetImage(progress.bar);
   progress.bar.sprite.SetOpacity(1);
+  progress.track.sprite.SetOpacity(1);
+  progress.shown = true;
 }
 
 Plymouth.SetBootProgressFunction(progress_set);
@@ -156,8 +237,8 @@ dialog.lock.size = Math.Int(dialog.height * 0.34);
 dialog.entry.width = dialog.width - dialog.lock.size - Math.Int(dialog.width * 0.16);
 dialog.entry.height = Math.Int(dialog.height * 0.28);
 dialog.bullet.size = Math.Int(dialog.entry.height * 0.5);
-dialog.y = Window.GetY() + Math.Int(Window.GetHeight() * 0.32 + bloom.size / 2
-                                    + screen.height * 0.13);
+dialog.y = Window.GetY() + Math.Int(Window.GetHeight() * mark.centre + bloom.size / 2
+                                    + screen.height * 0.115);
 
 fun dialog_build()
 {
@@ -235,6 +316,7 @@ fun display_normal()
   global.status = "normal";
   dialog_hide();
   message.sprite.SetOpacity(0);
+  bloom_draw();
 }
 
 fun display_password(prompt, bullets)
@@ -246,6 +328,7 @@ fun display_password(prompt, bullets)
 
   dialog_show(1);
   dialog_set_bullets(bullets);
+  bloom_draw();
 }
 
 Plymouth.SetDisplayNormalFunction(display_normal);
@@ -264,11 +347,24 @@ fun display_message(text)
   local.image = Image.Text(text, 1, 1, 1, 1);
   message.sprite.SetImage(local.image);
   message.sprite.SetOpacity(1);
+
+  # A message over a prompt leaves the prompt the subject; a message on its own is.
+  if (status != "password")
+    {
+      global.status = "message";
+      bloom_draw();
+    }
 }
 
 fun hide_message(text)
 {
   message.sprite.SetOpacity(0);
+
+  if (status == "message")
+    {
+      global.status = "normal";
+      bloom_draw();
+    }
 }
 
 Plymouth.SetDisplayMessageFunction(display_message);
@@ -276,13 +372,22 @@ Plymouth.SetHideMessageFunction(hide_message);
 
 #----------------------------------------- Quit --------------------------------
 
-# On the way out the flower comes back to full strength, so a fast boot ends on
-# the mark rather than on a half-faded one.
+# On the way out the mark is put at full strength whatever frame the handover landed on,
+# so a fast boot ends on the approved logo rather than on a quarter-faded one. The
+# hairline is left as it was: a boot that never reported progress never showed it, and
+# the last thing a user sees before the desktop arrives is not a bar that filled to 0.
 fun quit_message()
 {
+  global.status = "normal";
+  intro.frame = intro.total;
   bloom.sprite.SetOpacity(1);
   dialog_show(0);
-  progress.bar.sprite.SetOpacity(1);
+
+  if (progress.shown)
+    {
+      progress.track.sprite.SetOpacity(1);
+      progress.bar.sprite.SetOpacity(1);
+    }
 }
 
 Plymouth.SetQuitFunction(quit_message);
@@ -291,7 +396,21 @@ Plymouth.SetQuitFunction(quit_message);
 
 fun refresh()
 {
-  bloom_refresh();
+  if (intro.frame < intro.total)
+    intro.frame = intro.frame + 1;
+
+  bloom_draw();
 }
 
 Plymouth.SetRefreshFunction(refresh);
+
+# The root being mounted is the boot splash's last useful news: from here the compositor
+# takes over. Park the sequence so the handover is from the finished mark, on a machine
+# fast enough to reach it in under four seconds as on one that is not.
+fun root_mounted()
+{
+  intro.frame = intro.total;
+  bloom_draw();
+}
+
+Plymouth.SetRootMountedFunction(root_mounted);
