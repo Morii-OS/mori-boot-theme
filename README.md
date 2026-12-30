@@ -27,9 +27,16 @@ developer approved, and nothing was checking.
 | `artwork/fastfetch-logo.py` | the terminal banner shipped in the ISO |
 | `artwork/check-plymouth-script.py` | a static check of the theme script |
 | `artwork/check-assets.py` | sizes, references and palette of everything committed |
+| `artwork/check-boot-sequence.py` | the four seconds, read out of the theme script without booting |
+| `artwork/boot-frames.py` | the four seconds, measured off a real panel from a captured boot |
+| `artwork/boot-frames-selftest.py` | eleven synthetic panels, so the panel checker is itself tested |
+| `artwork/ci-boot-sequence.sh`, `artwork/boot-vm-prepare.sh` | the guest that produces a panel to measure |
 | `artwork/ci-brand.sh` | the masters resolve, and are the identity they claim to be |
 | `plymouth/mori-bloom/` | `/usr/share/plymouth/themes/mori-bloom` |
 | `grub/themes/mori/` | `/usr/share/grub/themes/mori` |
+
+The splash itself is specified in section 3 of `docs/IDENTITY.md` and what was measured on
+a real panel, in this guest and with what caveats, is recorded in `docs/BOOT.md`.
 
 ## Building it
 

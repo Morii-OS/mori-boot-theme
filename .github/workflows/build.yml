@@ -93,6 +93,21 @@ jobs:
       - name: The boot sequence is the documented four seconds
         run: artwork/check-boot-sequence.py
 
+      # The guest that measures a real panel cannot run here, so the checker that reads the
+      # capture is tested against panels that never existed: one capture that is the specified
+      # sequence and ten each broken in exactly one way, so that a verdict from
+      # artwork/boot-frames.py means the thing it says it means.
+      - name: The panel checker judges a panel correctly
+        run: artwork/boot-frames-selftest.py
+
+      # Where a disposable guest has been built (artwork/boot-vm-prepare.sh), this measures the
+      # splash off QEMU's own panel and fails on any difference. On a runner with no guest it
+      # says so and passes, because a skipped measurement is honest and a faked one is not.
+      - name: The boot sequence on a real panel, when there is a guest to read it from
+        env:
+          MORI_BOOT_SECONDS: "90"
+        run: artwork/ci-boot-sequence.sh "$RUNNER_TEMP/mori-boot"
+
       - name: The terminal banner renders from the same geometry
         run: artwork/ci-banner.sh
 
