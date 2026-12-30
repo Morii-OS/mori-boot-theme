@@ -174,9 +174,12 @@ a background, a blend mode or a resampling filter.
   acceptance is the developer's own decision.
 - The guest's root *is* the initramfs, so the sequence runs after systemd has started rather than
   in the early seconds of a real boot. What is proven is this theme under a real `plymouthd` on
-  a real kernel VT with a real DRM renderer; the first seconds of a physical boot are covered by
-  the packaging hook being checked separately with `update-initramfs` and `lsinitramfs`, not by
-  this capture.
+  a real kernel VT with a real DRM renderer. That the theme also reaches the *early* boot is a
+  separate claim, checked separately: `update-initramfs -u` inside the guest and then
+  `lsinitramfs` on the result lists `usr/share/plymouth/themes/mori-bloom/mori-bloom.script`,
+  `logo.png` and the nine files beside it, together with `renderers/drm.so`,
+  `renderers/frame-buffer.so` and `label-pango.so` - which is what the packaging hook in
+  `mori-packaging` exists for. That listing is not this capture, and neither one shows the other.
 - The guest's packages were not signature-checked while building it, because the sandbox has no
   debian-archive-keyring. For a throwaway measurement input that was accepted; it is not
   acceptable for anything a user runs.
