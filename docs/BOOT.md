@@ -1,9 +1,10 @@
 # The boot splash, from the file to the panel
 
-The specification is section 3 of [IDENTITY.md](IDENTITY.md): four seconds, pure black, the
-Mori Bloom alone, ending on the approved artwork at full strength. This document is about the
-rest — how a Plymouth theme reaches a screen during a boot nobody is watching, and how Mori
-knows it did.
+The specification is section 3 of [IDENTITY.md](IDENTITY.md): four and a half seconds, pure
+black, the Mori Bloom alone in the middle of the panel and nothing else — no progress bar, no
+percentage, no second indicator — ending on the approved artwork at full strength. This document
+is about the rest: how a Plymouth theme reaches a screen during a boot nobody is watching, and how
+Mori knows it did.
 
 ## 1. What is on the panel
 
@@ -51,8 +52,14 @@ are in different repositories:
 
 The sequence ends on the mark and stays there. A passphrase prompt, a message, the root being
 mounted or a quit all park it on its final frame instead of interrupting it, and dim the mark to
-0.45 so a prompt below it is legible. The boot-progress hairline is hidden for the four seconds
-and appears only if Plymouth reports progress after them.
+0.45 so a prompt below it is legible.
+
+Nothing else reaches the panel. Until 1.4.1 the theme registered `SetBootProgressFunction` and
+drew a hairline under the mark once the intro was over and Plymouth reported a boot fraction; that
+bar, its track and the two rasters they were drawn from are gone, the theme no longer registers the
+function, and `check-boot-sequence.py` fails the theme if either the call or a `progress*` raster
+comes back. The mark is the whole picture, and a bar would say the splash knows how far the boot
+has got, which it does not.
 
 ## 3. Checked without booting
 
@@ -145,7 +152,7 @@ and `plymouth --has-active-vt` both exited 0, `default theme: mori-bloom`, `/pro
 
 Three things in those numbers deserve to be read carefully rather than admired.
 
-**The four seconds ran to 6.9 and 6.1.** The theme counts refreshes and this emulated renderer
+**The four seconds ran to 6.9 and 6.1.** (These are the 1.4.0 splash's numbers, taken while the mark was 576 px and the sequence 4.00 s; the 1.4.1 splash is 192 px and 4.60 s and is measured again below.) The theme counts refreshes and this emulated renderer
 managed 29 and 33 of them a second instead of 50, so the sequence was stretched 1.5–1.7×, and the
 wall-clock rise came out at 4.08 s and 3.73 s against the 2.60 s the theme asks for. That is the
 renderer, not the theme: on a panel that refreshes at Plymouth's nominal rate the same 200

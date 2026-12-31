@@ -27,8 +27,8 @@ developer approved, and nothing was checking.
 | `artwork/fastfetch-logo.py` | the terminal banner shipped in the ISO |
 | `artwork/check-plymouth-script.py` | a static check of the theme script |
 | `artwork/check-assets.py` | sizes, references and palette of everything committed |
-| `artwork/check-boot-sequence.py` | the four seconds, read out of the theme script without booting |
-| `artwork/boot-frames.py` | the four seconds, measured off a real panel from a captured boot |
+| `artwork/check-boot-sequence.py` | the 4.6 s and the empty field, read out of the theme script without booting |
+| `artwork/boot-frames.py` | the 4.6 s, measured off a real panel from a captured boot |
 | `artwork/boot-frames-selftest.py` | eleven synthetic panels, so the panel checker is itself tested |
 | `artwork/ci-boot-sequence.sh`, `artwork/boot-vm-prepare.sh` | the guest that produces a panel to measure |
 | `artwork/ci-brand.sh` | the masters resolve, and are the identity they claim to be |

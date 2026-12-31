@@ -31,13 +31,15 @@ import brand  # noqa: E402  - the same resolver render.py uses, for the masters
 # pixels, so Plymouth art is rendered at 2x a logical mark; GRUB art is at the
 # panel size it is drawn into.
 SIZES = {
-    "plymouth/mori-bloom/logo.png": (576, 576),
+    # The splash mark is the size the splash shows it: 192 device pixels, a 96 px logical
+    # mark on a 2x panel, and a third of what the splash used to draw. Rendered from the
+    # master at that size, so the frame the boot ends on is the shipped file rather than a
+    # resampling of it.
+    "plymouth/mori-bloom/logo.png": (192, 192),
     "plymouth/mori-bloom/box.png": (720, 168),
     "plymouth/mori-bloom/entry.png": (640, 64),
     "plymouth/mori-bloom/bullet.png": (32, 32),
     "plymouth/mori-bloom/lock.png": (56, 56),
-    "plymouth/mori-bloom/progress_box.png": (960, 12),
-    "plymouth/mori-bloom/progress_bar.png": (960, 12),
     "plymouth/mori-bloom/watermark.png": (256, 256),
     "grub/themes/mori/background.png": (1920, 1080),
     "grub/themes/mori/frame.png": (1200, 480),
@@ -62,7 +64,6 @@ PALETTE = {
 DERIVED = {
     "#31423E",  # the password plate's hairline
     "#3A4E49",  # the entry field's hairline
-    "#2A3A37",  # the progress track
     "#141D1B",  # the GRUB frame's ground
     "#2F403C",  # the GRUB frame's hairline
     "#C9D6CB",  # GRUB message, item and entry text
