@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks the boot splash's four seconds without booting.
+"""Checks the boot splash's four and a half seconds without booting.
 
 Plymouth needs a virtual terminal the kernel owns, so neither this nor
 check-plymouth-script.py can load the theme; what can be said from the files is said
@@ -12,7 +12,9 @@ splash if they regressed:
 
   * the field is pure black, flat, and set twice (Plymouth ramps top to bottom, so one
     call leaves a gradient);
-  * the sequence is four seconds long at the refresh rate Plymouth drives;
+  * the sequence is four and a half seconds long at the refresh rate Plymouth drives;
+  * nothing but the mark is on the field — no progress function, no progress art, no
+    text drawn by the animation itself;
   * nothing about the mark moves — the animation is one opacity, so the frame the splash
     ends on is the approved artwork rather than a transformation of it;
   * the mark it ends on is the shipped file at 1:1 wherever the panel holds it, assigned
@@ -33,7 +35,7 @@ ROOT = os.path.dirname(HERE)
 SCRIPT = os.path.join(ROOT, "plymouth", "mori-bloom", "mori-bloom.script")
 
 # Section 3 of docs/IDENTITY.md, as numbers.
-SECONDS = 4.0
+SECONDS = 4.6
 RATE = 50
 
 problems = []
@@ -108,7 +110,7 @@ def check_timeline(text):
     if expression not in ("intro.black+intro.open+intro.hold", "intro.black+intro.open+intro.hold+0"):
         fail(f"intro.total = {expression}, which does not add up to the three windows "
              "the sequence is made of")
-    if total != int(SECONDS * rate):
+    if total != int(round(SECONDS * rate)):
         fail(f"the sequence is {total} refreshes, which at {rate}/s is "
              f"{total / rate:.2f} s; the splash is specified as {SECONDS:.2f} s")
     if black * 2 > total:
@@ -211,26 +213,75 @@ def brand_candidates():
                                  if os.environ.get("TOOLKIT_DIR") else "")]
 
 
+def check_nothing_else_is_drawn(text):
+    """The splash is the mark and nothing else: no bar, no track, no percentage.
+
+    Plymouth offers the theme a boot fraction, a keyboard state and a system-update
+    channel, and every one of them is an invitation to put a second indicator on the field.
+    The specification says the mark is the whole picture, so what is checked here is the
+    absence of the things that would not be:
+
+      * no `SetBootProgressFunction`, because a bar claims a measurement the loader does
+        not make;
+      * no progress art of any kind, in the script or as a raster the script could draw;
+      * no percentage text, because `Image.Text` is how a theme would print one.
+
+    The dialogue and message states are still allowed: those are Plymouth asking the person
+    a question or reporting a fault, which is content the boot is producing anyway, not a
+    gauge this theme invented.
+    """
+    code = "\n".join(line.split("#")[0] for line in text.splitlines())
+    if "SetBootProgressFunction" in code:
+        fail("the theme registers a boot-progress function. The splash shows the mark and "
+             "no indicator of how far the boot has got")
+    for needle in ("progress_bar", "progress_box", "progress.sprite", "progress.bar",
+                   "progress.track", "progress.fraction"):
+        if needle in code:
+            fail(f"the theme still refers to {needle}: there is no progress art in the "
+                 "theme directory and there must not be a sprite for one")
+    for name in ("refresh", "bloom_draw", "quit_message", "root_mounted", "display_normal"):
+        body = body_of(text, name)
+        if body is None:
+            continue
+        if "Image.Text" in body:
+            fail(f"{name}() draws text, which is how a percentage would get onto the field")
+
+    theme_dir = os.path.dirname(os.path.abspath(script_of(text)))
+    for stray in sorted(os.listdir(theme_dir)) if os.path.isdir(theme_dir) else []:
+        if stray.startswith("progress"):
+            fail(f"{stray} is installed in the theme directory. Art nothing draws is art "
+                 "someone will draw again")
+
+
+def script_of(_text):
+    """Where the theme being checked lives; set by main before the checks run."""
+    return SCRIPT
+
+
 def main(argv):
     # One argument so artwork/ci-boot-sequence.sh can point the same rules at a theme
     # copied out of a guest image rather than at the one in this tree.
+    global SCRIPT
     script = argv[0] if argv else SCRIPT
     if not os.path.isfile(script):
         print(f"{script}: no such file", file=sys.stderr)
         return 2
+    SCRIPT = script
     text = open(script, encoding="utf-8").read()
     check_field(text)
     check_timeline(text)
     check_the_mark_does_not_move(text)
     check_the_ending_is_the_master(text)
+    check_nothing_else_is_drawn(text)
     check_the_opening_is_real(text)
     for problem in problems:
         print(f"FAIL {problem}", file=sys.stderr)
     if problems:
         return 1
-    print(f"ok: {os.path.basename(script)} — pure black field, {SECONDS:.0f} s in "
-          f"{int(SECONDS * RATE)} refreshes, one opacity animated, the mark at its ending "
-          "is the shipped master at 1:1, and every early handover parks on that frame")
+    print(f"ok: {os.path.basename(script)} — pure black field, {SECONDS:.1f} s in "
+          f"{int(round(SECONDS * RATE))} refreshes, one opacity animated, nothing but the mark on "
+          "the field, the mark at its ending is the shipped master at 1:1, and every early "
+          "handover parks on that frame")
     return 0
 
 

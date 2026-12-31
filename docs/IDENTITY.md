@@ -161,7 +161,7 @@ Every place the identity appears, what it needs, and where that file goes.
 | # | Surface | Asset | Size | Format | Repository | Status |
 |---|---|---|---|---|---|---|
 | 1 | Organisation avatar | composed: `mori-bloom.svg` + wordmark | 1200 × 300 crop, or 400 × 400 symbol | PNG | GitHub setting, not a file | spec here; upload pending owner |
-| 2 | Boot splash | `mori-bloom-dark.svg` | 576 × 576 (2x of a 288 logical mark), drawn at 1:1 wherever the panel holds it | PNG | mori-boot-theme | **done** — four seconds on `#000000`, ending on the mark itself |
+| 2 | Boot splash | `mori-bloom-dark.svg` | 192 × 192 (2x of a 96 logical mark — a third of what the splash drew until 1.4.1), drawn at 1:1 wherever the panel holds it, centred | PNG | mori-boot-theme | **done** — 4.6 s on `#000000`, the mark alone, ending on the mark itself |
 | 3 | Boot splash dialog | `mori-bloom-symbolic-dark.svg` + plates | 720×168, 640×64, 32×32, 56×56 | PNG | mori-boot-theme | **done** |
 | 4 | Boot menu | `geometry.json`, drawn as paths | 1920×1080, 1200×480, 1120×76, 48×48 | PNG | mori-boot-theme | **done** |
 | 5 | Login screen | `mori-bloom-symbolic-{dark,light}.svg` | 128 px | SVG | mori-compositor (`src/auth`) | **done in 1.4** |
@@ -205,9 +205,11 @@ refresh 50 times a second:
 - A passphrase prompt, a message, or the root being mounted ends the sequence at its final
   frame rather than interrupting it, and dims the mark to 0.45. A two-second boot and a
   ninety-second boot both finish on the logo; only how long it is held differs.
-- The boot-progress hairline is hidden for the four seconds and appears only if Plymouth
-  reports progress after them. The sequence ends on the mark alone; a boot still running
-  forty seconds later still says so.
+- Nothing else is ever drawn. No progress bar, no track behind one, no percentage, no
+  second indicator of any kind: the theme does not register Plymouth's boot-progress
+  function and the theme directory ships no progress art, so there is nothing to draw. A
+  bar would claim a measurement the loader does not make, and a splash that showed one
+  would be reporting on the boot instead of being part of it.
 
 ## 4. Naming
 
@@ -234,8 +236,9 @@ refresh 50 times a second:
 - Package: `mori-plymouth-theme`. It `Provides: cutefish-plymouth-theme` so an installed
   system that still names the old package resolves to this one.
 - Raster files inside a theme keep the names Plymouth's script API expects by convention
-  (`logo.png`, `box.png`, `entry.png`, `bullet.png`, `lock.png`, `progress_box.png`,
-  `progress_bar.png`) — those are technical identifiers, not branding.
+  (`logo.png`, `box.png`, `entry.png`, `bullet.png`, `lock.png`) — those are technical
+  identifiers, not branding. There are no progress rasters, and `check-boot-sequence.py`
+  fails the theme if one comes back.
 
 ## 5. What this does not decide
 

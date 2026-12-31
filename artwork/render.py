@@ -123,9 +123,13 @@ def main(argv):
         os.makedirs(d, exist_ok=True)
 
     # --- Plymouth -----------------------------------------------------------
-    # The splash mark: the tone master, whose measured fold is what a 576 px render
-    # exists to show. 576 so a 288 px logical splash on a 2x panel is sharp.
-    png(mark("mori-bloom-dark.svg"), os.path.join(PLY, "logo.png"), 576, 576)
+    # The splash mark: the tone master, rendered at the size the splash actually shows.
+    # 192 device pixels is a 96 px logical mark on a 2x panel, which is a third of what
+    # the splash used to draw. It is rendered from the master rather than downscaled by
+    # Plymouth at runtime for the same reason the old one was rendered at 2x: the mark the
+    # sequence ends on should be the artwork, not a resampling of it, and artwork's
+    # check-boot-sequence.py compares the settled frame against this file pixel for pixel.
+    png(mark("mori-bloom-dark.svg"), os.path.join(PLY, "logo.png"), 192, 192)
     # A light-ink mark for the message and dialog states, where a coloured bloom
     # would fight the text.
     png(mark("mori-bloom-symbolic-dark.svg"), os.path.join(PLY, "watermark.png"), 256, 256)
@@ -142,10 +146,11 @@ def main(argv):
     # too little room to read, and a prompt's mark should be one flat weight.
     png(mark("mori-bloom-symbolic-dark.svg"), os.path.join(PLY, "lock.png"), 56, 56)
 
-    # Progress: a hairline track and a sage fill, scaled horizontally by the
-    # script. One end cap each side so the bar never looks cut.
-    asset("progress_box.png", rounded(960, 12, 6, "#2A3A37"), 960, 12, PLY)
-    asset("progress_bar.png", rounded(960, 12, 6, SAGE), 960, 12, PLY)
+    # There is no progress asset, and there must not be one. The splash is the mark on a
+    # black field and nothing else: no bar, no percentage, no second indicator of any kind,
+    # because a bar is a claim about boot progress that Plymouth's own fraction does not
+    # support. artwork/check-boot-sequence.py fails the theme if a progress sprite comes
+    # back.
 
     # --- GRUB ---------------------------------------------------------------
     # 1920x1080 covers the modes GRUB actually offers; it is scaled, not cropped,

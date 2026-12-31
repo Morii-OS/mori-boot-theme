@@ -1,11 +1,17 @@
 # Mori Bloom — the Mori OS boot splash.
 #
-# Four seconds, on a field of pure black, ending on the mark and nowhere else:
+# Four and a half seconds, on a field of pure black, ending on the mark and nowhere else:
 #
 #   0.00 s  black. Nothing is drawn yet.
 #   0.30 s  the bloom starts to arrive, opacity only, on a smoothstep.
 #   2.90 s  the mark is at full strength, and stays there.
-#   4.00 s  the sequence is over. Nothing moves again until Plymouth quits.
+#   4.60 s  the sequence is over. Nothing moves again until Plymouth quits.
+#
+# Nothing but the mark is on the field. No progress bar, no track behind one, no
+# percentage, no second indicator of any kind: Plymouth reports a boot fraction, and a
+# splash that drew it would be claiming a measurement the loader does not make. The
+# theme therefore never registers a boot-progress function and ships no progress art;
+# artwork/check-boot-sequence.py fails the theme if either comes back.
 #
 # The animation scales, rotates, crops or redraws nothing. It changes one number —
 # the opacity of the shipped logo.png — because the mark's measured fold is already a
@@ -15,11 +21,15 @@
 # this script.
 #
 # The last frame is therefore *exactly* the approved upright logo: the same pixels
-# mori-toolkit installs, unrotated and undistorted, at full opacity. On a panel that can
-# hold the asset at 1:1 — 576 device pixels, which is the 2x rendering of a 288 px mark —
-# it is drawn unrescaled, and the sprite's image is the original rather than a second
-# Scale() of it, so what the boot ends on is byte-comparable with the master. Only a
-# panel too small for the mark scales it, and then it scales it whole.
+# mori-toolkit's master produces at the size the splash shows, unrotated and
+# undistorted, at full opacity. The mark is a third of what the splash used to draw —
+# 192 device pixels, a 96 px logical mark on a 2x panel — and it is rendered from the
+# master at that size rather than shrunk at runtime, so the frame the boot ends on is
+# byte-comparable with the shipped file instead of a resampling of it. Only a panel too
+# small even for that scales it, and then it scales it whole.
+#
+# It sits at the centre of the panel, upright, which is the frame a person is looking at
+# when the compositor takes over.
 #
 # Two things shorten the sequence instead of being shortened by it. A passphrase prompt
 # parks the intro at its final frame and dims it, so the plate is the subject and the
@@ -50,23 +60,24 @@ screen.height = Window.GetHeight();
 
 #----------------------------------------- Geometry --------------------------------
 
-# The bloom is the shipped mark at its own size whenever the panel can hold it: 576
-# device pixels, which is a 288 px mark on a 2x HiDPI panel. A panel too small for that
-# gets the whole mark at 55% of its shorter edge instead of a clipped one, and a mark
-# scaled down is still scaled whole — no crop, no rotation, no second geometry.
+# The bloom is the shipped mark at its own size whenever the panel can hold it: 192
+# device pixels, which is a 96 px mark on a 2x HiDPI panel and a third of what the splash
+# drew before. A panel too small for that gets the whole mark at 18% of its shorter edge
+# instead of a clipped one, and a mark scaled down is still scaled whole — no crop, no
+# rotation, no second geometry.
 fun bloom_size()
 {
   local.native = bloom.image.GetWidth();
-  local.tall = Math.Int(screen.height * 0.55);
-  local.wide = Math.Int(screen.width * 0.55);
+  local.tall = Math.Int(screen.height * 0.18);
+  local.wide = Math.Int(screen.width * 0.18);
   local.size = local.native;
 
   if (local.tall < local.size)
     local.size = local.tall;
   if (local.wide < local.size)
     local.size = local.wide;
-  if (local.size < 64)
-    local.size = 64;
+  if (local.size < 48)
+    local.size = 48;
 
   return local.size;
 }
@@ -77,8 +88,11 @@ fun center_x(width)
 }
 
 # Where the mark's centre sits, as a fraction of the screen height. Everything else in
-# the splash is placed from it: the hairline below the mark, the plate below that.
-mark.centre = 0.352;
+# the splash is placed from it: the plate below the mark, when a passphrase asks for one.
+# It is the middle of the panel. The mark is small enough now that nothing has to make
+# room for it, and the frame the compositor is handed should be the mark where a person's
+# eyes already are.
+mark.centre = 0.5;
 
 #----------------------------------------- Bloom --------------------------------
 
@@ -105,13 +119,13 @@ bloom.sprite.SetOpacity(0);
 
 # Plymouth has no clock in a script, so the timeline counts refreshes. The device
 # manager calls a theme's refresh function 50 times a second unless it is told
-# otherwise, and 200 of them is the four seconds the splash is specified to last. The
-# number is checked rather than trusted: artwork/ci-boot-sequence.sh boots a disposable
-# Debian 13 guest and measures how long the mark actually took to settle.
+# otherwise, and 230 of them is the four and a half seconds the splash is specified to
+# last. The number is checked rather than trusted: artwork/ci-boot-sequence.sh boots a
+# disposable Debian 13 guest and measures how long the mark actually took to settle.
 intro.rate = 50;
 intro.black = 15;    # 0.30 s  nothing drawn, the field only
 intro.open = 130;    # 2.60 s  the fold rising off black
-intro.hold = 55;     # 1.10 s  the finished mark, unmoving
+intro.hold = 85;     # 1.70 s  the finished mark, unmoving
 intro.total = intro.black + intro.open + intro.hold;
 intro.frame = 0;
 
@@ -156,65 +170,14 @@ fun bloom_draw()
   bloom.sprite.SetOpacity(local.opacity);
 }
 
-#----------------------------------------- Progress -----------------------------
+#--------------------------------------- No progress ---------------------------
 
-# Nothing but the mark is on the field for the four seconds, so the sequence ends on the
-# logo alone. Boot fraction still reaches the splash: the hairline appears the first time
-# Plymouth reports progress once the sequence is over, which is the case that wants it —
-# a boot still running long after its branding finished.
-progress.original = Image("progress_bar.png");
-progress.track = Image("progress_box.png");
-
-# The bar is a hairline: 6 device pixels at 1080p, never thinner than 3 or the
-# antialiasing turns it grey, never thicker than 10 or it stops being a line.
-progress.width = Math.Int(screen.width * 0.34);
-if (progress.width > 900)
-  progress.width = 900;
-if (progress.width < 240)
-  progress.width = 240;
-
-progress.height = Math.Int(screen.height * 0.006);
-if (progress.height < 3)
-  progress.height = 3;
-if (progress.height > 10)
-  progress.height = 10;
-
-progress.track.scaled = progress.track.Scale(progress.width, progress.height);
-progress.track.sprite = Sprite(progress.track.scaled);
-progress.track.x = center_x(progress.width);
-progress.track.y = Window.GetY() + Math.Int(Window.GetHeight() * mark.centre + bloom.size / 2
-                                            + screen.height * 0.055);
-progress.track.sprite.SetPosition(progress.track.x, progress.track.y, 9000);
-progress.track.sprite.SetOpacity(0);
-
-progress.bar = progress.original.Scale(progress.width, progress.height);
-progress.bar.sprite = Sprite(progress.bar);
-progress.bar.sprite.SetPosition(progress.track.x, progress.track.y, 9001);
-progress.bar.sprite.SetOpacity(0);
-progress.fraction = 0;
-progress.shown = false;
-
-fun progress_set(duration, fraction)
-{
-  local.width;
-
-  progress.fraction = fraction;
-
-  if (!intro_over())
-    return;
-
-  local.width = Math.Int(progress.width * fraction);
-  if (local.width < 1)
-    local.width = 1;
-
-  progress.bar = progress.original.Scale(local.width, progress.height);
-  progress.bar.sprite.SetImage(progress.bar);
-  progress.bar.sprite.SetOpacity(1);
-  progress.track.sprite.SetOpacity(1);
-  progress.shown = true;
-}
-
-Plymouth.SetBootProgressFunction(progress_set);
+# There is deliberately nothing here. Plymouth offers SetBootProgressFunction and the
+# theme does not take it: a bar, a track, a percentage or any other second indicator
+# would say the splash knows how far the boot has got, and it does not. The mark is the
+# whole picture, which is also the only thing artwork/check-assets.py still ships art
+# for - the progress rasters are gone from the theme directory, so a bar cannot be
+# added back by drawing something that is already installed.
 
 #----------------------------------------- Dialogue --------------------------------
 
@@ -373,21 +336,15 @@ Plymouth.SetHideMessageFunction(hide_message);
 #----------------------------------------- Quit --------------------------------
 
 # On the way out the mark is put at full strength whatever frame the handover landed on,
-# so a fast boot ends on the approved logo rather than on a quarter-faded one. The
-# hairline is left as it was: a boot that never reported progress never showed it, and
-# the last thing a user sees before the desktop arrives is not a bar that filled to 0.
+# so a fast boot ends on the approved logo rather than on a quarter-faded one. Nothing
+# else is drawn on the way out either: the last thing before the desktop arrives is the
+# mark, alone.
 fun quit_message()
 {
   global.status = "normal";
   intro.frame = intro.total;
   bloom.sprite.SetOpacity(1);
   dialog_show(0);
-
-  if (progress.shown)
-    {
-      progress.track.sprite.SetOpacity(1);
-      progress.bar.sprite.SetOpacity(1);
-    }
 }
 
 Plymouth.SetQuitFunction(quit_message);
